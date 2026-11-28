@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers\App;
 
 use App\Actions\Housekeeping\UpdateHousekeepingRoomStatusAction;
+use App\Enums\Permission;
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
+use App\Enums\SupplyCategory;
+use App\Enums\SupplyStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\UpdateHousekeepingRoomRequest;
 use App\Http\Resources\HousekeepingRoomResource;
+use App\Http\Resources\SupplyResource;
 use App\Models\Room;
+use App\Models\Supply;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,8 +57,35 @@ class HousekeepingController extends Controller
                 ?: strnatcasecmp($a->name, $b->name))
             ->values();
 
+        // Who manages the catalog also sees (and can reactivate) inactive supplies; everybody else only the active ones.
+        $supplies = Supply::query()
+            ->with('updatedBy')
+            ->when(! $user->can(Permission::ManageSupplies->value), fn ($query) => $query->where('is_active', true))
+            ->get()
+            ->sort(fn (Supply $a, Supply $b): int => $this->supplyPriority($a) <=> $this->supplyPriority($b)
+                ?: strcmp($a->category->value, $b->category->value)
+                ?: strnatcasecmp($a->name, $b->name))
+            ->values();
+
+        $activeSupplies = $supplies->where('is_active', true);
+
         return Inertia::render('App/Housekeeping/Index', [
             'rooms' => HousekeepingRoomResource::collection($rooms)->resolve($request),
+            'supplies' => SupplyResource::collection($supplies)->resolve($request),
+            'supplyAlerts' => [
+                'low' => $activeSupplies->where('status', SupplyStatus::Low)->count(),
+                'out_of_stock' => $activeSupplies->where('status', SupplyStatus::OutOfStock)->count(),
+            ],
+            'supplyCategories' => SupplyCategory::options(),
+            'supplyStatuses' => SupplyStatus::options(),
+            // Names only: cleaning staff never see prices.
+            'minibarProducts' => Supply::query()
+                ->sellableFromMinibar()
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (Supply $supply): array => ['id' => $supply->id, 'name' => $supply->name])
+                ->all(),
+            'filters' => ['tab' => $request->query('tab') === 'supplies' ? 'supplies' : 'rooms'],
             'counters' => [
                 'to_clean' => $rooms->where('status', RoomStatus::Cleaning)->count(),
                 'maintenance' => $rooms->where('status', RoomStatus::Maintenance)->count(),
@@ -81,6 +113,22 @@ class HousekeepingController extends Controller
         };
 
         return back(fallback: route('app.housekeeping.index'))->with('success', $message);
+    }
+
+    /**
+     * Lower comes first: out of stock, running low, then the rest. Inactive supplies go last.
+     */
+    private function supplyPriority(Supply $supply): int
+    {
+        if (! $supply->is_active) {
+            return 3;
+        }
+
+        return match ($supply->status) {
+            SupplyStatus::OutOfStock => 0,
+            SupplyStatus::Low => 1,
+            SupplyStatus::Sufficient => 2,
+        };
     }
 
     /**

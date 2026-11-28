@@ -4,6 +4,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import LinkBtn from '../../Components/LinkBtn.vue';
 import { formatMoney } from '../../utils/format';
+import { usePermissions } from '../../utils/permissions';
 
 defineOptions({ layout: AppLayout });
 
@@ -14,6 +15,31 @@ const props = defineProps({
 });
 
 const page = usePage();
+const can = usePermissions();
+
+// Supplies that are out or running low, only for who manages them.
+const suppliesAlert = computed(() => {
+    const out = props.stats.supplies_out_of_stock;
+    const low = props.stats.supplies_low;
+
+    if (!can.value.manage_supplies || out + low === 0) {
+        return null;
+    }
+
+    const parts = [];
+
+    if (out > 0) {
+        parts.push(`${out} ${out === 1 ? 'agotado' : 'agotados'}`);
+    }
+    if (low > 0) {
+        parts.push(`${low} por terminarse`);
+    }
+
+    return {
+        type: out > 0 ? 'error' : 'warning',
+        text: `Hay ${out + low} ${out + low === 1 ? 'insumo' : 'insumos'} por revisar: ${parts.join(' y ')}.`,
+    };
+});
 
 const firstName = computed(() => page.props.auth.user.name.split(' ')[0]);
 const hotel = computed(() => page.props.auth.hotel);
@@ -148,6 +174,28 @@ const movements = computed(() => [
                 </v-card>
             </v-col>
         </v-row>
+
+        <v-alert
+            v-if="suppliesAlert"
+            :type="suppliesAlert.type"
+            variant="tonal"
+            border="start"
+            icon="mdi-package-variant-closed"
+            class="mt-6"
+            title="Insumos por revisar"
+        >
+            <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between ga-3">
+                <span class="text-body-large">{{ suppliesAlert.text }}</span>
+                <LinkBtn
+                    href="/app/housekeeping?tab=supplies"
+                    :color="suppliesAlert.type"
+                    variant="flat"
+                    prepend-icon="mdi-package-variant-closed"
+                >
+                    Revisar insumos
+                </LinkBtn>
+            </div>
+        </v-alert>
 
         <v-card v-if="stats.active_rooms === 0" class="mt-8 welcome-card" variant="flat" border>
             <v-card-text class="pa-6 pa-md-8 d-flex flex-column flex-md-row align-md-center ga-6">

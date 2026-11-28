@@ -98,4 +98,17 @@ return [
         'posada' => 'Plan Posada',
         'boutique' => 'Plan Boutique',
     ],
+    'supply_category' => [
+        'bathroom' => 'Baño (papel, jabón, shampoo)',
+        'cleaning' => 'Limpieza (cloro, detergente)',
+        'linens' => 'Blancos y toallas',
+        'amenities' => 'Amenidades (café, agua de cortesía)',
+        'minibar' => 'Frigobar (bebidas y snacks a la venta)',
+        'other' => 'Otros insumos',
+    ],
+    'supply_status' => [
+        'sufficient' => 'Suficiente',
+        'low' => 'Por terminarse',
+        'out_of_stock' => 'Agotado',
+    ],
 ];

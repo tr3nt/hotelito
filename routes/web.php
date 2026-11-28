@@ -11,6 +11,7 @@ use App\Http\Controllers\App\ExpenseController;
 use App\Http\Controllers\App\GuestController;
 use App\Http\Controllers\App\HotelSettingsController;
 use App\Http\Controllers\App\HousekeepingController;
+use App\Http\Controllers\App\HousekeepingMinibarController;
 use App\Http\Controllers\App\PaymentController;
 use App\Http\Controllers\App\ReservationChargeController;
 use App\Http\Controllers\App\ReservationController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\App\RoomTypeController;
 use App\Http\Controllers\App\SeasonalRateController;
 use App\Http\Controllers\App\StaffController;
 use App\Http\Controllers\App\StaffPaymentController;
+use App\Http\Controllers\App\SupplyController;
 use App\Http\Controllers\App\TeamController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
@@ -73,6 +75,16 @@ Route::prefix('app')
         // Cleaning board: every role can open it. It is the only section housekeeping staff can use.
         Route::get('/housekeeping', [HousekeepingController::class, 'index'])->name('housekeeping.index');
         Route::patch('/housekeeping/rooms/{room}', [HousekeepingController::class, 'update'])->name('housekeeping.rooms.update');
+        // Minibar consumption reported from the cleaning board: every role.
+        Route::post('/housekeeping/rooms/{room}/minibar', [HousekeepingMinibarController::class, 'store'])
+            ->name('housekeeping.rooms.minibar.store');
+        // Supplies: every role reports the traffic light; only who manages supplies edits the catalog.
+        Route::patch('/supplies/{supply}/status', [SupplyController::class, 'updateStatus'])->name('supplies.status.update');
+        Route::middleware('can:manage_supplies')->prefix('supplies')->name('supplies.')->group(function () {
+            Route::post('/', [SupplyController::class, 'store'])->name('store');
+            Route::put('/{supply}', [SupplyController::class, 'update'])->name('update');
+            Route::delete('/{supply}', [SupplyController::class, 'destroy'])->name('destroy');
+        });
 
         Route::middleware('can:access_front_desk')->group(function () {
             Route::get('/dashboard', DashboardController::class)->name('dashboard');

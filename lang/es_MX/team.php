@@ -16,6 +16,7 @@ return [
         'manage_settings' => 'Cambiar la configuración del hotel (datos, horarios y políticas)',
         'manage_staff' => 'Administrar al personal: sueldos, propinas y adelantos',
         'manage_expenses' => 'Registrar gastos operativos y ver el balance mensual',
+        'manage_supplies' => 'Administrar el catálogo de insumos y los productos del frigobar',
     ],
     'member_created' => 'Listo, agregamos a «:name» al equipo como :role.',
     'member_updated' => 'Guardamos los cambios de «:name».',

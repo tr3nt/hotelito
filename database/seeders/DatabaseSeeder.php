@@ -20,6 +20,8 @@ use App\Enums\RoomStatus;
 use App\Enums\SeasonalRateType;
 use App\Enums\StaffPaymentType;
 use App\Enums\SubscriptionPlan;
+use App\Enums\SupplyCategory;
+use App\Enums\SupplyStatus;
 use App\Enums\UserRole;
 use App\Models\Employee;
 use App\Models\Expense;
@@ -29,6 +31,7 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\SeasonalRate;
+use App\Models\Supply;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -109,6 +112,8 @@ class DatabaseSeeder extends Seeder
         $this->seedCasaStaff($casa);
         $this->seedPosadaExpenses($posada);
         $this->seedCasaExpenses($casa);
+        $this->seedPosadaSupplies($posada);
+        $this->seedCasaSupplies($casa);
     }
 
     /**
@@ -672,6 +677,67 @@ class DatabaseSeeder extends Seeder
                 'quantity' => $quantity,
                 'unit_price' => $unitPrice,
                 'charged_at' => now()->subHours($hoursAgo),
+            ]);
+        }
+    }
+
+    /**
+     * Supplies with a traffic light, so the alerts show right away: some running low and some out.
+     * Each one is `[name, category, status, sale price, note, hours since it was reported]`.
+     */
+    private function seedPosadaSupplies(Hotel $hotel): void
+    {
+        $this->seedSupplies($hotel, 'rosa@posadalosarcos.mx', [
+            ['Papel higiénico', SupplyCategory::Bathroom, SupplyStatus::Low, null, 'Quedan 2 paquetes en bodega', 3],
+            ['Jabón de tocador', SupplyCategory::Bathroom, SupplyStatus::Sufficient, null, null, null],
+            ['Shampoo en sachet', SupplyCategory::Bathroom, SupplyStatus::Sufficient, null, null, null],
+            ['Cloro', SupplyCategory::Cleaning, SupplyStatus::OutOfStock, null, 'Se terminó el garrafón, hay que comprar', 20],
+            ['Detergente en polvo', SupplyCategory::Cleaning, SupplyStatus::Sufficient, null, null, null],
+            ['Toallas de baño', SupplyCategory::Linens, SupplyStatus::Sufficient, null, null, null],
+            ['Sábanas matrimoniales', SupplyCategory::Linens, SupplyStatus::Sufficient, null, null, null],
+            ['Café de cortesía', SupplyCategory::Amenities, SupplyStatus::Sufficient, null, null, null],
+            ['Agua de cortesía', SupplyCategory::Amenities, SupplyStatus::Sufficient, null, null, null],
+            ['Agua mineral 600ml', SupplyCategory::Minibar, SupplyStatus::Sufficient, 35.00, null, null],
+            ['Refresco de lata', SupplyCategory::Minibar, SupplyStatus::Low, 40.00, 'Quedan 4 latas', 6],
+            ['Cerveza artesanal', SupplyCategory::Minibar, SupplyStatus::Sufficient, 85.00, null, null],
+        ]);
+    }
+
+    private function seedCasaSupplies(Hotel $hotel): void
+    {
+        $this->seedSupplies($hotel, 'carlos@casabugambilia.mx', [
+            ['Papel higiénico', SupplyCategory::Bathroom, SupplyStatus::Sufficient, null, null, null],
+            ['Jabón de lavanda', SupplyCategory::Bathroom, SupplyStatus::OutOfStock, null, 'Pedir al proveedor de amenidades', 30],
+            ['Shampoo y acondicionador', SupplyCategory::Bathroom, SupplyStatus::Sufficient, null, null, null],
+            ['Limpiador de pisos', SupplyCategory::Cleaning, SupplyStatus::Sufficient, null, null, null],
+            ['Toallas de baño', SupplyCategory::Linens, SupplyStatus::Sufficient, null, null, null],
+            ['Cápsulas de café', SupplyCategory::Amenities, SupplyStatus::Low, null, 'Quedan 10 cápsulas', 5],
+            ['Agua mineral 600ml', SupplyCategory::Minibar, SupplyStatus::Sufficient, 45.00, null, null],
+            ['Refresco de lata', SupplyCategory::Minibar, SupplyStatus::Sufficient, 50.00, null, null],
+            ['Cerveza artesanal', SupplyCategory::Minibar, SupplyStatus::Sufficient, 95.00, null, null],
+        ]);
+    }
+
+    /**
+     * @param  list<array{0: string, 1: SupplyCategory, 2: SupplyStatus, 3: float|null, 4: string|null, 5: int|null}>  $supplies
+     */
+    private function seedSupplies(Hotel $hotel, string $reportedBy, array $supplies): void
+    {
+        if (Supply::query()->where('hotel_id', $hotel->id)->exists()) {
+            return;
+        }
+
+        $userId = User::query()->where('email', $reportedBy)->value('id');
+
+        foreach ($supplies as [$name, $category, $status, $price, $notes, $hoursAgo]) {
+            Supply::factory()->for($hotel)->create([
+                'name' => $name,
+                'category' => $category,
+                'status' => $status,
+                'sale_price' => $price,
+                'notes' => $notes,
+                'status_updated_by' => $hoursAgo === null ? null : $userId,
+                'status_updated_at' => $hoursAgo === null ? null : now()->subHours($hoursAgo),
             ]);
         }
     }

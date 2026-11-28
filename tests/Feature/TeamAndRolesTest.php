@@ -155,7 +155,7 @@ class TeamAndRolesTest extends TestCase
                 ->missing('members.0.password')
                 ->has('roles', 4)
                 ->where('roles.1.value', 'manager')
-                ->has('permissionMatrix', 14));
+                ->has('permissionMatrix', 15));
     }
 
     public function test_an_owner_adds_a_member_to_their_own_hotel_who_can_then_sign_in(): void
@@ -623,13 +623,13 @@ class TeamAndRolesTest extends TestCase
     {
         return [
             'owner' => ['maria@posadalosarcos.mx', [
-                'access_front_desk' => true, 'manage_team' => true, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => true, 'manage_staff' => true, 'manage_expenses' => true,
+                'access_front_desk' => true, 'manage_team' => true, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => true, 'manage_staff' => true, 'manage_expenses' => true, 'manage_supplies' => true,
             ]],
             'manager' => ['luisa@posadalosarcos.mx', [
-                'access_front_desk' => true, 'manage_team' => false, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => false, 'manage_staff' => true, 'manage_expenses' => true,
+                'access_front_desk' => true, 'manage_team' => false, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => false, 'manage_staff' => true, 'manage_expenses' => true, 'manage_supplies' => true,
             ]],
             'receptionist' => ['diego@posadalosarcos.mx', [
-                'access_front_desk' => true, 'manage_team' => false, 'manage_rooms' => false, 'delete_guests' => false, 'refund_payments' => false, 'delete_payments' => false, 'manage_settings' => false, 'manage_staff' => false, 'manage_expenses' => false,
+                'access_front_desk' => true, 'manage_team' => false, 'manage_rooms' => false, 'delete_guests' => false, 'refund_payments' => false, 'delete_payments' => false, 'manage_settings' => false, 'manage_staff' => false, 'manage_expenses' => false, 'manage_supplies' => false,
             ]],
         ];
     }
@@ -694,7 +694,7 @@ class TeamAndRolesTest extends TestCase
     {
         $this->assertSame(Permission::cases(), UserRole::Owner->permissions());
         $this->assertSame(
-            [Permission::AccessFrontDesk, Permission::ManageRooms, Permission::DeleteGuests, Permission::RefundPayments, Permission::DeletePayments, Permission::ManageStaff, Permission::ManageExpenses],
+            [Permission::AccessFrontDesk, Permission::ManageRooms, Permission::DeleteGuests, Permission::RefundPayments, Permission::DeletePayments, Permission::ManageStaff, Permission::ManageExpenses, Permission::ManageSupplies],
             UserRole::Manager->permissions(),
         );
         $this->assertSame([Permission::AccessFrontDesk], UserRole::Receptionist->permissions());
@@ -708,7 +708,7 @@ class TeamAndRolesTest extends TestCase
     {
         $matrix = collect(UserRole::permissionMatrix())->keyBy('label');
 
-        $this->assertCount(14, $matrix);
+        $this->assertCount(15, $matrix);
         $roles = ['owner', 'manager', 'receptionist', 'housekeeping'];
 
         $this->assertSame(

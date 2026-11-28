@@ -6,10 +6,12 @@ namespace App\Services;
 
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
+use App\Enums\SupplyStatus;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Room;
+use App\Models\Supply;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -49,6 +51,13 @@ class HotelDashboardService
             ->distinct()
             ->count('room_id');
 
+        $suppliesByStatus = Supply::query()
+            ->where('is_active', true)
+            ->toBase()
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         return [
             'active_rooms' => (int) $roomsByStatus->sum(),
             'available_rooms' => (int) $roomsByStatus->get(RoomStatus::Available->value, 0),
@@ -60,6 +69,8 @@ class HotelDashboardService
             'collected_today' => $cash['collected'],
             'refunded_today' => $cash['refunded'],
             'income_today' => $cash['net'],
+            'supplies_low' => (int) $suppliesByStatus->get(SupplyStatus::Low->value, 0),
+            'supplies_out_of_stock' => (int) $suppliesByStatus->get(SupplyStatus::OutOfStock->value, 0),
             'registered_guests' => Guest::query()->count(),
             'vip_guests' => Guest::query()->where('is_vip', true)->count(),
         ];
