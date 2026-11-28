@@ -24,8 +24,10 @@ const props = defineProps({
 const search = ref(props.filters.search ?? '');
 const roomTypeId = ref(props.filters.room_type_id ?? null);
 const status = ref(props.filters.status ?? null);
+// 'all' | 'occupied' | 'vacant': who is in the hotel right now, independent from the cleaning status.
+const occupancy = ref(props.filters.occupancy ?? 'all');
 
-const hasFilters = computed(() => search.value !== '' || roomTypeId.value !== null || status.value !== null);
+const hasFilters = computed(() => search.value !== '' || roomTypeId.value !== null || status.value !== null || occupancy.value !== 'all');
 
 const roomTypeFilterItems = computed(() =>
     props.roomTypes.map((roomType) => ({ title: roomType.name, value: roomType.id })),
@@ -49,6 +51,10 @@ function applyFilters() {
         params.status = status.value;
     }
 
+    if (occupancy.value !== 'all') {
+        params.occupancy = occupancy.value;
+    }
+
     router.get('/app/rooms', params, {
         preserveState: true,
         preserveScroll: true,
@@ -67,7 +73,7 @@ watch(search, () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(applyFilters, 300);
 });
-watch([roomTypeId, status], applyFilters);
+watch([roomTypeId, status, occupancy], applyFilters);
 
 onBeforeUnmount(() => clearTimeout(searchTimer));
 
@@ -75,6 +81,18 @@ function clearFilters() {
     search.value = '';
     roomTypeId.value = null;
     status.value = null;
+    occupancy.value = 'all';
+}
+
+const occupancyOptions = [
+    { value: 'all', label: 'Todas', icon: 'mdi-view-grid-outline' },
+    { value: 'occupied', label: 'Ocupadas', icon: 'mdi-bed' },
+    { value: 'vacant', label: 'Desocupadas', icon: 'mdi-door-open' },
+];
+
+// The enum color "grey" is too light for text on white, so out-of-service rooms use a darker grey.
+function statusColor(color) {
+    return color === 'grey' ? 'grey-darken-2' : color;
 }
 
 const statusByValue = computed(() => Object.fromEntries(props.statuses.map((item) => [item.value, item])));
@@ -242,6 +260,22 @@ function confirmDelete() {
                         </v-btn>
                     </v-col>
                 </v-row>
+                <div class="d-flex flex-wrap align-center ga-3 mt-3">
+                    <span class="text-label-large text-medium-emphasis">Ocupación de hoy:</span>
+                    <v-btn-toggle
+                        v-model="occupancy"
+                        mandatory
+                        divided
+                        color="primary"
+                        variant="outlined"
+                        density="comfortable"
+                        aria-label="Filtrar por ocupación"
+                    >
+                        <v-btn v-for="option in occupancyOptions" :key="option.value" :value="option.value" :prepend-icon="option.icon">
+                            {{ option.label }}
+                        </v-btn>
+                    </v-btn-toggle>
+                </div>
             </v-card>
 
             <v-card v-if="totalRooms === 0" variant="flat" border class="text-center pa-8 pa-md-12">
@@ -273,7 +307,7 @@ function confirmDelete() {
                 v-else
                 tag="div"
                 name="room-list"
-                class="v-row room-grid"
+                class="v-row v-row--density-default room-grid"
                 :class="{ 'room-grid--loading': filtering }"
             >
                 <v-col
@@ -306,36 +340,51 @@ function confirmDelete() {
                                 {{ formatNightlyRate(room.room_type?.base_price) }}
                             </div>
 
-                            <v-menu>
-                                <template #activator="{ props: menuProps }">
-                                    <v-chip
-                                        v-bind="menuProps"
-                                        :color="statusByValue[room.status].color"
-                                        :prepend-icon="statusByValue[room.status].icon"
-                                        append-icon="mdi-chevron-down"
-                                        variant="flat"
-                                        size="large"
-                                        class="font-weight-bold"
-                                        :disabled="updatingRoomId === room.id"
-                                        :aria-label="`Estado de la habitación ${room.name}: ${statusByValue[room.status].label}. Cambiar estado`"
-                                    >
-                                        {{ statusByValue[room.status].label }}
-                                    </v-chip>
-                                </template>
-                                <v-list density="comfortable" min-width="220">
-                                    <v-list-item
-                                        v-for="option in statuses"
-                                        :key="option.value"
-                                        :prepend-icon="option.icon"
-                                        :base-color="option.color"
-                                        :active="option.value === room.status"
-                                        @click="changeStatus(room, option.value)"
-                                    >
-                                        <v-list-item-title class="font-weight-bold">{{ option.label }}</v-list-item-title>
-                                    </v-list-item>
-                                </v-list>
-                            </v-menu>
-
+                            <!-- Occupancy comes from the guest staying in the room; the menu below is only its cleaning state. -->
+                            <div v-if="room.is_occupied" class="mb-3">
+                                <v-chip color="primary" variant="flat" size="large" prepend-icon="mdi-bed" class="font-weight-bold">
+                                    Ocupada
+                                </v-chip>
+                                <p class="text-body-large mt-2">
+                                    <strong>{{ room.current_stay.guest_name ?? 'Huésped' }}</strong>
+                                    · sale {{ room.current_stay.check_out_date }}
+                                </p>
+                            </div>
+                            <div class="text-label-large text-medium-emphasis mb-1">Estado de limpieza</div>
+                            <div class="d-flex flex-wrap align-center ga-2">
+                                <v-menu>
+                                    <template #activator="{ props: menuProps }">
+                                        <v-chip
+                                            v-bind="menuProps"
+                                            :color="statusColor(statusByValue[room.status].color)"
+                                            :prepend-icon="statusByValue[room.status].icon"
+                                            append-icon="mdi-chevron-down"
+                                            :variant="room.is_occupied ? 'outlined' : 'flat'"
+                                            :size="room.is_occupied ? 'default' : 'large'"
+                                            class="font-weight-bold"
+                                            :disabled="updatingRoomId === room.id"
+                                            :aria-label="`Estado de limpieza de la habitación ${room.name}: ${statusByValue[room.status].label}. Cambiar estado`"
+                                        >
+                                            {{ statusByValue[room.status].label }}
+                                        </v-chip>
+                                    </template>
+                                    <v-list density="comfortable" min-width="220">
+                                        <v-list-item
+                                            v-for="option in statuses"
+                                            :key="option.value"
+                                            :prepend-icon="option.icon"
+                                            :base-color="option.color"
+                                            :active="option.value === room.status"
+                                            @click="changeStatus(room, option.value)"
+                                        >
+                                            <v-list-item-title class="font-weight-bold">{{ option.label }}</v-list-item-title>
+                                        </v-list-item>
+                                    </v-list>
+                                </v-menu>
+                                <v-chip v-if="!room.is_occupied" color="secondary" variant="outlined" size="small" prepend-icon="mdi-door-open">
+                                    Libre
+                                </v-chip>
+                            </div>
                             <p v-if="room.notes" class="text-body-medium text-medium-emphasis mt-3">{{ room.notes }}</p>
                         </v-card-text>
 
@@ -374,6 +423,7 @@ function confirmDelete() {
 .room-grid {
     transition: opacity 0.2s ease;
 }
+
 
 .room-grid--loading {
     opacity: 0.55;

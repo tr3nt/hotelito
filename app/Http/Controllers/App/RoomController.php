@@ -25,12 +25,15 @@ class RoomController extends Controller
         $search = trim((string) $request->query('search', ''));
         $roomTypeId = $request->integer('room_type_id') ?: null;
         $status = RoomStatus::tryFrom((string) $request->query('status', ''));
+        $occupancy = in_array($request->query('occupancy'), ['occupied', 'vacant'], true) ? $request->query('occupancy') : null;
 
         $rooms = Room::query()
-            ->with('roomType')
+            ->with(['roomType', 'currentReservation.guest'])
             ->when($search !== '', fn ($query) => $query->where('name', 'like', '%'.$search.'%'))
             ->when($roomTypeId !== null, fn ($query) => $query->where('room_type_id', $roomTypeId))
             ->when($status !== null, fn ($query) => $query->where('status', $status))
+            ->when($occupancy === 'occupied', fn ($query) => $query->whereHas('reservations', fn ($reservations) => $reservations->checkedIn()))
+            ->when($occupancy === 'vacant', fn ($query) => $query->whereDoesntHave('reservations', fn ($reservations) => $reservations->checkedIn()))
             ->orderBy('name')
             ->get();
 
@@ -43,6 +46,7 @@ class RoomController extends Controller
                 'search' => $search,
                 'room_type_id' => $roomTypeId,
                 'status' => $status?->value,
+                'occupancy' => $occupancy,
             ],
         ]);
     }

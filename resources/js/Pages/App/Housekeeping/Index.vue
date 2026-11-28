@@ -27,7 +27,7 @@ const summary = computed(() => [
 const statusInfo = {
     cleaning: { label: 'En limpieza', color: 'warning', icon: 'mdi-broom' },
     maintenance: { label: 'Mantenimiento', color: 'error', icon: 'mdi-wrench-outline' },
-    available: { label: 'Disponible', color: 'success', icon: 'mdi-check-circle-outline' },
+    available: { label: 'Limpia / Lista', color: 'success', icon: 'mdi-check-circle-outline' },
 };
 
 const visibleRooms = computed(() =>
@@ -205,6 +205,28 @@ function submitFault() {
                             </v-chip>
                         </div>
 
+                        <!-- Occupied: a guest is staying here (stay cleaning). Vacant: turnover. -->
+                        <v-chip
+                            v-if="room.is_occupied"
+                            color="primary"
+                            variant="flat"
+                            size="large"
+                            prepend-icon="mdi-bed"
+                            class="font-weight-bold mt-4 mr-2"
+                        >
+                            Ocupada · aseo de estancia
+                        </v-chip>
+                        <v-chip
+                            v-else
+                            color="secondary"
+                            variant="outlined"
+                            size="large"
+                            prepend-icon="mdi-door-open"
+                            class="font-weight-bold mt-4 mr-2"
+                        >
+                            Libre
+                        </v-chip>
+
                         <v-chip
                             v-if="room.has_arrival_today && room.status === 'cleaning'"
                             color="error"
@@ -274,7 +296,7 @@ function submitFault() {
 
                     <v-card-text v-else class="px-5 pt-0 pb-5 text-body-large text-medium-emphasis">
                         <v-icon icon="mdi-check-circle-outline" color="success" size="20" />
-                        Lista para recibir huéspedes.
+                        {{ room.is_occupied ? 'Limpia. Hay un huésped hospedado.' : 'Lista para recibir huéspedes.' }}
                     </v-card-text>
                 </v-card>
             </v-col>

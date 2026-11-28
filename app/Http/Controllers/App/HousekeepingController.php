@@ -40,9 +40,13 @@ class HousekeepingController extends Controller
             ->with('roomType')
             ->where('is_active', true)
             ->whereIn('status', self::BOARD_STATUSES)
-            ->withExists(['reservations as has_arrival_today' => fn ($query) => $query
-                ->whereDate('check_in_date', $today)
-                ->whereIn('status', ReservationStatus::blockingStatuses())])
+            ->withExists([
+                'reservations as has_arrival_today' => fn ($query) => $query
+                    ->whereDate('check_in_date', $today)
+                    ->whereIn('status', ReservationStatus::blockingStatuses()),
+                // A guest is staying in the room right now (a stay clean, not a turnover clean).
+                'reservations as is_occupied' => fn ($query) => $query->checkedIn(),
+            ])
             ->get()
             ->sort(fn (Room $a, Room $b): int => $this->priority($a) <=> $this->priority($b)
                 ?: strnatcasecmp($a->name, $b->name))

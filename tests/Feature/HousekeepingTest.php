@@ -169,6 +169,30 @@ class HousekeepingTest extends TestCase
         $this->assertSame('Habitación Estándar', $maintenance['room_type_name']);
     }
 
+    public function test_the_board_tells_which_rooms_have_a_guest_staying_in_them(): void
+    {
+        $withGuest = $this->room('101', RoomStatus::Cleaning);
+        $cleanWithGuest = $this->room('102', RoomStatus::Available);
+        $this->room('103', RoomStatus::Cleaning);
+        $upcoming = $this->room('104', RoomStatus::Cleaning);
+        $checkedOut = $this->room('105', RoomStatus::Cleaning);
+        $roomOfB = $this->room('B-1', RoomStatus::Cleaning, $this->hotelB);
+
+        $this->reservation($withGuest, '2026-11-27', '2026-11-30', ReservationStatus::CheckedIn);
+        $this->reservation($cleanWithGuest, '2026-11-26', '2026-12-01', ReservationStatus::CheckedIn);
+        $this->reservation($upcoming, '2026-11-29', '2026-12-01');
+        $this->reservation($checkedOut, '2026-11-24', '2026-11-27', ReservationStatus::CheckedOut);
+        $this->reservation($roomOfB, '2026-11-27', '2026-11-30', ReservationStatus::CheckedIn);
+
+        $occupied = array_column($this->boardProps($this->housekeeper)['rooms'], 'is_occupied', 'name');
+        ksort($occupied);
+
+        $this->assertSame(
+            ['101' => true, '102' => true, '103' => false, '104' => false, '105' => false],
+            $occupied,
+        );
+    }
+
     public function test_an_arrival_is_calculated_with_the_hotel_time_zone(): void
     {
         // 21:00 on Nov 28 in Mexico City is already Nov 29 in UTC.
@@ -195,7 +219,7 @@ class HousekeepingTest extends TestCase
         $props = $this->boardProps($this->housekeeper);
 
         $this->assertSame(
-            ['id', 'name', 'floor', 'room_type_name', 'status', 'notes', 'has_arrival_today'],
+            ['id', 'name', 'floor', 'room_type_name', 'status', 'notes', 'has_arrival_today', 'is_occupied'],
             array_keys($props['rooms'][0]),
         );
 

@@ -17,7 +17,7 @@ return [
         'closed' => 'Cerrada',
     ],
     'room_status' => [
-        'available' => 'Disponible',
+        'available' => 'Limpia / Lista',
         'cleaning' => 'En limpieza',
         'maintenance' => 'Mantenimiento',
         'out_of_service' => 'Fuera de servicio',

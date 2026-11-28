@@ -122,6 +122,16 @@ class Reservation extends Model
     }
 
     /**
+     * Guests who are in the hotel right now: reservations in `checked_in`.
+     *
+     * @param  Builder<Reservation>  $query
+     */
+    public function scopeCheckedIn(Builder $query): void
+    {
+        $query->where('status', ReservationStatus::CheckedIn);
+    }
+
+    /**
      * Reservations whose stay [check_in, check_out) overlaps the given range.
      * A stay ending on the day another begins does not overlap it.
      *

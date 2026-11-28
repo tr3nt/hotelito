@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
+use App\Models\Guest;
 use App\Models\Hotel;
+use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\User;
@@ -407,7 +410,7 @@ class RoomManagementTest extends TestCase
 
         $this->actingAs($this->ownerA)
             ->patch(route('app.rooms.status.update', $room), ['status' => RoomStatus::Available->value])
-            ->assertSessionHas('success', 'La habitación «101» ahora está: Disponible.');
+            ->assertSessionHas('success', 'La habitación «101» ahora está: Limpia / Lista.');
 
         $this->assertSame(RoomStatus::Available, $room->fresh()->status);
     }
@@ -634,12 +637,145 @@ class RoomManagementTest extends TestCase
     {
         $this->assertSame(
             [
-                ['value' => 'available', 'label' => 'Disponible', 'color' => 'success', 'icon' => 'mdi-check-circle-outline'],
+                ['value' => 'available', 'label' => 'Limpia / Lista', 'color' => 'success', 'icon' => 'mdi-check-circle-outline'],
                 ['value' => 'cleaning', 'label' => 'En limpieza', 'color' => 'warning', 'icon' => 'mdi-broom'],
                 ['value' => 'maintenance', 'label' => 'Mantenimiento', 'color' => 'error', 'icon' => 'mdi-wrench-outline'],
                 ['value' => 'out_of_service', 'label' => 'Fuera de servicio', 'color' => 'grey', 'icon' => 'mdi-cancel'],
             ],
             RoomStatus::options(),
         );
+    }
+
+    // Occupancy is derived from checked-in reservations, not stored on the room
+
+    private function stay(Room $room, ReservationStatus $status, string $checkIn = '2026-11-28', string $checkOut = '2026-11-30', ?Guest $guest = null): Reservation
+    {
+        return Reservation::factory()
+            ->for($room->hotel)
+            ->between($checkIn, $checkOut)
+            ->withStatus($status)
+            ->create([
+                'room_id' => $room->id,
+                'guest_id' => ($guest ?? Guest::factory()->for($room->hotel)->create())->id,
+            ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function roomsProps(User $user, array $query = []): array
+    {
+        $props = [];
+
+        $this->actingAs($user)
+            ->get(route('app.rooms.index', $query))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use (&$props): void {
+                $props = $page->toArray()['props'];
+            });
+
+        return $props;
+    }
+
+    public function test_a_room_with_a_checked_in_reservation_is_occupied_until_check_out(): void
+    {
+        $room = $this->roomFor($this->hotelA, ['name' => '101', 'status' => RoomStatus::Available]);
+        $guest = Guest::factory()->for($this->hotelA)->create(['first_name' => 'Jorge Luis', 'last_name' => 'Treviño']);
+        $reservation = $this->stay($room, ReservationStatus::CheckedIn, guest: $guest);
+
+        // The cleaning status stays "Limpia / Lista" while the guest is in the room.
+        $this->actingAs($this->ownerA)
+            ->get(route('app.rooms.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rooms.0.status', 'available')
+                ->where('rooms.0.is_occupied', true)
+                ->where('rooms.0.current_stay', [
+                    'reservation_id' => $reservation->id,
+                    'code' => $reservation->code,
+                    'guest_name' => 'Jorge Luis Treviño',
+                    'check_out_date' => '30/11/2026',
+                ]));
+
+        $this->actingAs($this->ownerA)
+            ->patch(route('app.reservations.status.update', $reservation), ['status' => 'checked_out'])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($this->ownerA)
+            ->get(route('app.rooms.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rooms.0.is_occupied', false)
+                ->where('rooms.0.current_stay', null)
+                ->where('rooms.0.status', 'cleaning'));
+    }
+
+    public function test_only_checked_in_reservations_make_a_room_occupied(): void
+    {
+        foreach ([
+            ReservationStatus::Pending,
+            ReservationStatus::Confirmed,
+            ReservationStatus::CheckedOut,
+            ReservationStatus::Cancelled,
+            ReservationStatus::NoShow,
+        ] as $index => $status) {
+            $room = $this->roomFor($this->hotelA, ['name' => 'R'.$index]);
+            $this->stay($room, $status);
+        }
+
+        $rooms = $this->roomsProps($this->ownerA)['rooms'];
+
+        $this->assertCount(5, $rooms);
+        $this->assertSame([false], array_values(array_unique(array_column($rooms, 'is_occupied'))));
+        $this->assertSame([null], array_values(array_unique(array_column($rooms, 'current_stay'))));
+    }
+
+    public function test_the_current_stay_keeps_the_name_of_an_archived_guest(): void
+    {
+        $room = $this->roomFor($this->hotelA);
+        $guest = Guest::factory()->for($this->hotelA)->create(['first_name' => 'Ana', 'last_name' => 'Soto']);
+        $this->stay($room, ReservationStatus::CheckedIn, guest: $guest);
+        $guest->delete();
+
+        $this->assertSame('Ana Soto', $this->roomsProps($this->ownerA)['rooms'][0]['current_stay']['guest_name']);
+    }
+
+    public function test_rooms_can_be_filtered_by_occupancy(): void
+    {
+        $occupied = $this->roomFor($this->hotelA, ['name' => '101']);
+        $vacant = $this->roomFor($this->hotelA, ['name' => '102']);
+        $this->stay($occupied, ReservationStatus::CheckedIn);
+        $this->stay($vacant, ReservationStatus::Confirmed, '2026-12-01', '2026-12-03');
+
+        $this->assertSame(['101', '102'], array_column($this->roomsProps($this->ownerA)['rooms'], 'name'));
+        $this->assertSame(['101', '102'], array_column($this->roomsProps($this->ownerA, ['occupancy' => 'all'])['rooms'], 'name'));
+        $this->assertSame(['101'], array_column($this->roomsProps($this->ownerA, ['occupancy' => 'occupied'])['rooms'], 'name'));
+        $this->assertSame(['102'], array_column($this->roomsProps($this->ownerA, ['occupancy' => 'vacant'])['rooms'], 'name'));
+
+        $props = $this->roomsProps($this->ownerA, ['occupancy' => 'occupied']);
+
+        $this->assertSame('occupied', $props['filters']['occupancy']);
+        $this->assertSame(2, $props['totalRooms']);
+        $this->assertNull($this->roomsProps($this->ownerA, ['occupancy' => 'nonsense'])['filters']['occupancy']);
+    }
+
+    public function test_the_occupancy_filter_combines_with_the_cleaning_status(): void
+    {
+        $this->stay($this->roomFor($this->hotelA, ['name' => '101', 'status' => RoomStatus::Available]), ReservationStatus::CheckedIn);
+        $this->stay($this->roomFor($this->hotelA, ['name' => '102', 'status' => RoomStatus::Cleaning]), ReservationStatus::CheckedIn);
+        $this->roomFor($this->hotelA, ['name' => '103', 'status' => RoomStatus::Available]);
+
+        $props = $this->roomsProps($this->ownerA, ['occupancy' => 'occupied', 'status' => 'available']);
+
+        $this->assertSame(['101'], array_column($props['rooms'], 'name'));
+    }
+
+    public function test_a_stay_of_another_hotel_never_marks_a_room_as_occupied(): void
+    {
+        $roomA = $this->roomFor($this->hotelA, ['name' => '101']);
+        $roomB = $this->roomFor($this->hotelB, ['name' => '101']);
+        $this->stay($roomB, ReservationStatus::CheckedIn);
+
+        $this->assertFalse($this->roomsProps($this->ownerA)['rooms'][0]['is_occupied']);
+        $this->assertTrue($this->roomsProps($this->ownerB)['rooms'][0]['is_occupied']);
+        $this->assertNotSame($roomA->id, $roomB->id);
     }
 }

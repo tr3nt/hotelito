@@ -25,7 +25,7 @@ const roomsDetail = computed(() => {
     }
 
     return [
-        `${props.stats.available_rooms} disponibles`,
+        `${props.stats.available_rooms} limpias y listas`,
         `${props.stats.cleaning_rooms} en limpieza`,
         `${props.stats.maintenance_rooms} en mantenimiento`,
     ].join(' · ');

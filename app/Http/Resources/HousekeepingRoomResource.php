@@ -28,6 +28,7 @@ class HousekeepingRoomResource extends JsonResource
             'status' => $this->status->value,
             'notes' => $this->notes,
             'has_arrival_today' => (bool) $this->getAttribute('has_arrival_today'),
+            'is_occupied' => (bool) $this->getAttribute('is_occupied'),
         ];
     }
 }
