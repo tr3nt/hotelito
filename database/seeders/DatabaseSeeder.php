@@ -8,6 +8,7 @@ use App\Actions\Payments\RecordPaymentAction;
 use App\Actions\Reservations\CreateReservationAction;
 use App\Actions\Staff\RecordStaffPaymentAction;
 use App\Enums\DocumentType;
+use App\Enums\ExpenseCategory;
 use App\Enums\PayFrequency;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
@@ -19,6 +20,7 @@ use App\Enums\StaffPaymentType;
 use App\Enums\SubscriptionPlan;
 use App\Enums\UserRole;
 use App\Models\Employee;
+use App\Models\Expense;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
@@ -102,6 +104,8 @@ class DatabaseSeeder extends Seeder
 
         $this->seedPosadaStaff($posada);
         $this->seedCasaStaff($casa);
+        $this->seedPosadaExpenses($posada);
+        $this->seedCasaExpenses($casa);
     }
 
     /**
@@ -631,6 +635,68 @@ class DatabaseSeeder extends Seeder
         }
 
         User::factory()->superadmin()->create(['name' => $name, 'email' => $email]);
+    }
+
+    /**
+     * Operating expenses of the current month, so the balance shows real numbers right away.
+     * Each one is `[day of the month (1 = first day), category, method, amount, description, reference]`;
+     * days that have not happened yet fall back to today.
+     */
+    private function seedPosadaExpenses(Hotel $hotel): void
+    {
+        $this->seedExpenses($hotel, 'maria@posadalosarcos.mx', [
+            [2, ExpenseCategory::Utilities, PaymentMethod::Transfer, 3850.00, 'Recibo de luz CFE', 'CFE-0045821'],
+            [3, ExpenseCategory::Utilities, PaymentMethod::Transfer, 1780.00, 'Tanque de gas LP', null],
+            [5, ExpenseCategory::Utilities, PaymentMethod::Cash, 640.00, 'Agua potable del mes', 'Recibo 8841'],
+            [6, ExpenseCategory::Utilities, PaymentMethod::Card, 899.00, 'Internet y teléfono', null],
+            [8, ExpenseCategory::Supplies, PaymentMethod::Cash, 1420.50, 'Detergente, cloro y artículos de limpieza', null],
+            [10, ExpenseCategory::TaxesPermits, PaymentMethod::Transfer, 1200.00, 'Permiso de protección civil', 'Folio PC-2231'],
+            [12, ExpenseCategory::Laundry, PaymentMethod::Cash, 1850.00, 'Lavandería de sábanas y toallas', null],
+            [14, ExpenseCategory::Maintenance, PaymentMethod::Cash, 950.00, 'Reparación de fuga en la regadera de la 201', null],
+        ]);
+    }
+
+    private function seedCasaExpenses(Hotel $hotel): void
+    {
+        $this->seedExpenses($hotel, 'carlos@casabugambilia.mx', [
+            [1, ExpenseCategory::Rent, PaymentMethod::Transfer, 18500.00, 'Renta del estacionamiento y bodega', 'SPEI 0071452'],
+            [3, ExpenseCategory::Utilities, PaymentMethod::Transfer, 6240.00, 'Recibo de luz CFE', 'CFE-0098213'],
+            [4, ExpenseCategory::Utilities, PaymentMethod::Card, 1299.00, 'Internet de fibra y telefonía', null],
+            [6, ExpenseCategory::Supplies, PaymentMethod::Card, 3680.00, 'Amenidades, jabones y artículos de limpieza', null],
+            [9, ExpenseCategory::Laundry, PaymentMethod::Transfer, 4200.00, 'Lavandería y blancos', 'Factura A-3321'],
+            [11, ExpenseCategory::Maintenance, PaymentMethod::Cash, 2750.00, 'Mantenimiento del aire acondicionado', null],
+            [13, ExpenseCategory::Utilities, PaymentMethod::Cash, 980.00, 'Agua purificada y garrafones', null],
+            [15, ExpenseCategory::Other, PaymentMethod::Cash, 1100.00, 'Flores y decoración de la recepción', null],
+        ]);
+    }
+
+    /**
+     * @param  list<array{0: int, 1: ExpenseCategory, 2: PaymentMethod, 3: float, 4: string, 5: string|null}>  $expenses
+     */
+    private function seedExpenses(Hotel $hotel, string $registeredBy, array $expenses): void
+    {
+        if (Expense::query()->where('hotel_id', $hotel->id)->exists()) {
+            return;
+        }
+
+        $today = CarbonImmutable::now($hotel->fresh()->timezone)->startOfDay();
+        $userId = User::query()->where('email', $registeredBy)->value('id');
+
+        foreach ($expenses as [$day, $category, $method, $amount, $description, $reference]) {
+            $date = $today->startOfMonth()->addDays($day - 1);
+
+            $expense = new Expense([
+                'category' => $category,
+                'method' => $method,
+                'description' => $description,
+                'amount' => $amount,
+                'expense_date' => $date->greaterThan($today) ? $today->toDateString() : $date->toDateString(),
+                'reference' => $reference,
+            ]);
+            $expense->hotel_id = $hotel->id;
+            $expense->user_id = $userId;
+            $expense->save();
+        }
     }
 
     /**

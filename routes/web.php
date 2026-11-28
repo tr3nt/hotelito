@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\HotelController as AdminHotelController;
 use App\Http\Controllers\App\AiReceptionistController;
+use App\Http\Controllers\App\BalanceController;
 use App\Http\Controllers\App\DashboardController;
+use App\Http\Controllers\App\ExpenseController;
 use App\Http\Controllers\App\GuestController;
 use App\Http\Controllers\App\HotelSettingsController;
 use App\Http\Controllers\App\HousekeepingController;
@@ -118,6 +120,15 @@ Route::prefix('app')
                 Route::put('/instructions', [AiReceptionistController::class, 'updateInstructions'])
                     ->middleware('can:manage_settings')
                     ->name('instructions.update');
+            });
+
+            // Operating expenses and the monthly balance: owners and managers.
+            Route::middleware('can:manage_expenses')->group(function () {
+                Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+                Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
+                Route::put('/expenses/{expense}', [ExpenseController::class, 'update'])->name('expenses.update');
+                Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
+                Route::get('/balance', [BalanceController::class, 'index'])->name('balance.index');
             });
 
             // Team: owners only.

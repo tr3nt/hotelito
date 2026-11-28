@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '../../../Layouts/AppLayout.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
+import FinanceSectionTabs from '../../../Components/FinanceSectionTabs.vue';
 import { addDays, formatDay } from '../../../utils/dates';
 import { formatDateTime, formatMoney } from '../../../utils/format';
 import { usePermissions } from '../../../utils/permissions';
@@ -168,6 +169,7 @@ function confirmDelete() {
                 Revisa lo cobrado y devuelto para cuadrar tu caja.
             </p>
         </div>
+        <FinanceSectionTabs current="payments" />
 
         <v-card variant="flat" border class="filter-card pa-4 mb-6">
             <v-progress-linear :active="loading" indeterminate color="primary" height="3" absolute location="bottom" />

@@ -21,4 +21,5 @@ enum Permission: string
     case DeletePayments = 'delete_payments';
     case ManageSettings = 'manage_settings';
     case ManageStaff = 'manage_staff';
+    case ManageExpenses = 'manage_expenses';
 }

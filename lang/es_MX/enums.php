@@ -20,6 +20,15 @@ return [
         'percentage' => 'Porcentaje sobre tarifa base',
         'fixed_price' => 'Precio fijo por noche (MXN)',
     ],
+    'expense_category' => [
+        'utilities' => 'Servicios (luz, agua, internet, gas)',
+        'supplies' => 'Insumos y limpieza',
+        'maintenance' => 'Mantenimiento y reparaciones',
+        'laundry' => 'Lavandería y blancos',
+        'rent' => 'Renta',
+        'taxes_permits' => 'Impuestos y permisos',
+        'other' => 'Otros gastos',
+    ],
     'room_status' => [
         'available' => 'Limpia / Lista',
         'cleaning' => 'En limpieza',

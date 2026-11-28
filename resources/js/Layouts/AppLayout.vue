@@ -55,10 +55,10 @@ const navItems = computed(() => [
         visible: can.value.access_front_desk === true,
     },
     {
-        title: 'Caja / Pagos',
+        title: 'Caja / Finanzas',
         icon: 'mdi-cash-register',
         href: '/app/payments',
-        active: page.url.startsWith('/app/payments'),
+        active: ['/app/payments', '/app/expenses', '/app/balance'].some((path) => page.url.startsWith(path)),
         soon: false,
         visible: can.value.access_front_desk === true,
     },

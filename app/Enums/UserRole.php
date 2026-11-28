@@ -44,7 +44,7 @@ enum UserRole: string
      * The single place where the permission matrix is defined.
      *
      * - Owner: everything, including the team.
-     * - Manager: the whole daily operation, including staff pay, but not the team or the hotel settings.
+     * - Manager: the whole daily operation, including staff pay, expenses and the balance, but not the team or the hotel settings.
      * - Receptionist: front-desk work. No room setup, no guest deletion, no refunds, no payment deletion.
      * - Housekeeping: only the cleaning board (`/app/housekeeping`), which every role can open. No front-desk access.
      *
@@ -61,6 +61,7 @@ enum UserRole: string
                 Permission::RefundPayments,
                 Permission::DeletePayments,
                 Permission::ManageStaff,
+                Permission::ManageExpenses,
             ],
             self::Receptionist => [Permission::AccessFrontDesk],
             self::Housekeeping => [],
