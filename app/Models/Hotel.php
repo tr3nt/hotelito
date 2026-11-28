@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\SubscriptionPlan;
+use App\Enums\UserRole;
 use Carbon\CarbonImmutable;
 use Database\Factories\HotelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * The tenant. It does not use BelongsToHotel because it is the owner of the scope.
@@ -30,6 +33,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'cancellation_policy',
     'house_rules',
     'currency',
+    'plan',
+    'subscription_ends_at',
     'is_active',
 ])]
 class Hotel extends Model
@@ -59,6 +64,7 @@ class Hotel extends Model
     protected $attributes = [
         'check_in_time' => '15:00',
         'check_out_time' => '12:00',
+        'plan' => 'posada',
     ];
 
     /**
@@ -85,6 +91,8 @@ class Hotel extends Model
         return [
             'is_active' => 'boolean',
             'default_deposit_percent' => 'integer',
+            'plan' => SubscriptionPlan::class,
+            'subscription_ends_at' => 'date:Y-m-d',
         ];
     }
 
@@ -102,5 +110,45 @@ class Hotel extends Model
     public function today(): CarbonImmutable
     {
         return CarbonImmutable::now($this->timezone)->startOfDay();
+    }
+
+    /**
+     * @return HasMany<Room, $this>
+     */
+    public function rooms(): HasMany
+    {
+        return $this->hasMany(Room::class);
+    }
+
+    /**
+     * @return HasMany<Reservation, $this>
+     */
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class);
+    }
+
+    /**
+     * The first owner of the hotel, the person who contracted the service.
+     *
+     * @return HasOne<User, $this>
+     */
+    public function owner(): HasOne
+    {
+        return $this->hasOne(User::class)->ofMany(['id' => 'min'], fn ($query) => $query->where('role', UserRole::Owner->value));
+    }
+
+    /**
+     * Days until the subscription is due, negative when it is overdue. Null when no date is set.
+     */
+    public function daysUntilRenewal(): ?int
+    {
+        if ($this->subscription_ends_at === null) {
+            return null;
+        }
+
+        // Both are calendar dates: compare them as such, without any time zone shifting the result.
+        return (int) CarbonImmutable::parse($this->today()->toDateString())
+            ->diffInDays(CarbonImmutable::parse($this->subscription_ends_at->toDateString()), false);
     }
 }

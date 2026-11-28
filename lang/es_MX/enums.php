@@ -61,4 +61,8 @@ return [
         'bonus' => 'Bono / Extra',
         'advance' => 'Adelanto',
     ],
+    'subscription_plan' => [
+        'posada' => 'Plan Posada',
+        'boutique' => 'Plan Boutique',
+    ],
 ];

@@ -46,7 +46,8 @@ class AttemptLogin
             ]);
         }
 
-        if (! $user->hasActiveHotel()) {
+        // Platform superadmins have no hotel; everybody else needs an active one.
+        if (! $user->isSuperadmin() && ! $user->hasActiveHotel()) {
             throw ValidationException::withMessages([
                 'email' => __('auth.hotel_inactive'),
             ]);

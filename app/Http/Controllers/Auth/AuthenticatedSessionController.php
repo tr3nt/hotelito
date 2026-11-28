@@ -22,14 +22,15 @@ class AuthenticatedSessionController extends Controller
 
     public function store(LoginRequest $request, AttemptLogin $attemptLogin): RedirectResponse
     {
-        $attemptLogin->handle(
+        $user = $attemptLogin->handle(
             $request,
             $request->string('email')->toString(),
             $request->string('password')->toString(),
             $request->boolean('remember'),
         );
 
-        return redirect()->intended(route('app.dashboard'));
+        // Platform staff go to the admin panel; hotel users to their hotel's panel.
+        return redirect()->intended(route($user->isSuperadmin() ? 'admin.dashboard' : 'app.dashboard'));
     }
 
     public function destroy(Request $request): RedirectResponse

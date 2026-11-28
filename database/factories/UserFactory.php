@@ -36,6 +36,7 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'role' => UserRole::Owner,
             'is_active' => true,
+            'is_superadmin' => false,
             'remember_token' => Str::random(10),
         ];
     }
@@ -64,6 +65,18 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'role' => $role,
+        ]);
+    }
+
+    /**
+     * A platform superadmin: no hotel and no role inside a hotel.
+     */
+    public function superadmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'hotel_id' => null,
+            'role' => null,
+            'is_superadmin' => true,
         ]);
     }
 

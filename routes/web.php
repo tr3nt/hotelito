@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\HotelController as AdminHotelController;
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\GuestController;
 use App\Http\Controllers\App\HotelSettingsController;
@@ -14,6 +16,7 @@ use App\Http\Controllers\App\StaffPaymentController;
 use App\Http\Controllers\App\TeamController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Middleware\EnsureUserHasActiveHotel;
+use App\Http\Middleware\EnsureUserIsSuperadmin;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -108,4 +111,18 @@ Route::prefix('app')
             Route::patch('/{employee}/toggle-active', [StaffController::class, 'toggleActive'])->name('toggle-active');
             Route::post('/{employee}/payments', [StaffPaymentController::class, 'store'])->name('payments.store');
         });
+    });
+
+// Platform administration of the client hotels. Superadmins only; everybody else gets a 403.
+Route::prefix('admin')
+    ->name('admin.')
+    ->middleware(['auth', EnsureUserIsSuperadmin::class])
+    ->group(function () {
+        Route::redirect('/', '/admin/dashboard');
+        Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
+
+        Route::get('/hotels', [AdminHotelController::class, 'index'])->name('hotels.index');
+        Route::post('/hotels', [AdminHotelController::class, 'store'])->name('hotels.store');
+        Route::put('/hotels/{hotel}', [AdminHotelController::class, 'update'])->name('hotels.update');
+        Route::patch('/hotels/{hotel}/toggle-active', [AdminHotelController::class, 'toggleActive'])->name('hotels.toggle-active');
     });

@@ -74,8 +74,9 @@ class HandleInertiaRequests extends Middleware
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'role' => $user->role->value,
-                'role_label' => $user->role->label(),
+                'role' => $user->role?->value,
+                'role_label' => $user->role?->label(),
+                'is_superadmin' => $user->isSuperadmin(),
             ],
             'hotel' => $hotel === null ? null : [
                 'id' => $hotel->id,

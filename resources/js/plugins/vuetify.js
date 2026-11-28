@@ -23,6 +23,8 @@ export const hotelitoTheme = {
         warning: '#8F5B00',
         error: '#C62828',
         info: '#1565C0',
+        platform: '#134E4A', // Deep teal of the platform superadmin panel, to tell it apart from a hotel panel
+        'platform-accent': '#5EEAD4', // Light turquoise for the "IT" of the wordmark on the dark platform bar
         grey: '#616161', // "Fuera de servicio"; dark enough for AA with white text
     },
     variables: {

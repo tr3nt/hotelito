@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Every permission of the role matrix is a gate named after it, e.g. `can:manage_team`.
         foreach (Permission::cases() as $permission) {
-            Gate::define($permission->value, fn (User $user): bool => $user->role->can($permission));
+            Gate::define($permission->value, fn (User $user): bool => $user->role?->can($permission) === true);
         }
     }
 }

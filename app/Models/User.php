@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 
 /**
  * Not scoped by BelongsToHotel: the authentication guard resolves this model itself.
- * `hotel_id`, `role` and `is_active` are intentionally not fillable.
+ * `hotel_id`, `role`, `is_active` and `is_superadmin` are intentionally not fillable.
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -31,6 +31,7 @@ class User extends Authenticatable
      */
     protected $attributes = [
         'is_active' => true,
+        'is_superadmin' => false,
     ];
 
     /**
@@ -45,6 +46,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'role' => UserRole::class,
             'is_active' => 'boolean',
+            'is_superadmin' => 'boolean',
         ];
     }
 
@@ -59,6 +61,14 @@ class User extends Authenticatable
     public function belongsToHotel(int $hotelId): bool
     {
         return $this->hotel_id !== null && (int) $this->hotel_id === $hotelId;
+    }
+
+    /**
+     * Platform staff who administer the client hotels. They have no hotel and no role inside one.
+     */
+    public function isSuperadmin(): bool
+    {
+        return $this->is_superadmin === true;
     }
 
     /**

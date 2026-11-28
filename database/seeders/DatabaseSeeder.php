@@ -15,6 +15,7 @@ use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
 use App\Enums\StaffPaymentType;
+use App\Enums\SubscriptionPlan;
 use App\Enums\UserRole;
 use App\Models\Employee;
 use App\Models\Guest;
@@ -48,6 +49,9 @@ class DatabaseSeeder extends Seeder
                 'timezone' => 'America/Mexico_City',
                 'check_in_time' => '15:00',
                 'check_out_time' => '12:00',
+                'plan' => SubscriptionPlan::Posada,
+                // Due in 5 days, so the platform dashboard shows an upcoming renewal.
+                'subscription_ends_at' => CarbonImmutable::now('America/Mexico_City')->addDays(5)->toDateString(),
                 'default_deposit_percent' => 30,
                 'cancellation_policy' => "Cancelación gratuita hasta 3 días antes de la llegada.\nCon menos tiempo, el anticipo no es reembolsable.",
                 'house_rules' => "Se aceptan mascotas pequeñas con aviso previo.\nNo se permite fumar dentro de las habitaciones.\nHorario de silencio de 10 pm a 8 am.",
@@ -67,12 +71,15 @@ class DatabaseSeeder extends Seeder
                 'timezone' => 'America/Mexico_City',
                 'check_in_time' => '15:00',
                 'check_out_time' => '12:00',
+                'plan' => SubscriptionPlan::Boutique,
+                'subscription_ends_at' => CarbonImmutable::now('America/Mexico_City')->addDays(19)->toDateString(),
                 'default_deposit_percent' => 50,
                 'cancellation_policy' => "Cancelación gratuita hasta 7 días antes de la llegada.\nEntre 7 y 3 días se retiene el 50 % del anticipo; con menos tiempo, se retiene todo.",
                 'house_rules' => "Hotel solo para adultos y niños mayores de 12 años.\nNo se permiten mascotas ni fumar en todo el hotel.\nHorario de silencio de 10 pm a 8 am.",
             ],
         );
 
+        $this->createSuperadmin('Equipo Hotelito', 'admin@hotelito.mx');
         $this->createUser($posada, 'María Hernández', 'maria@posadalosarcos.mx', UserRole::Owner);
         $this->createUser($posada, 'Luisa Fernández', 'luisa@posadalosarcos.mx', UserRole::Manager);
         $this->createUser($posada, 'Diego Ríos', 'diego@posadalosarcos.mx', UserRole::Receptionist);
@@ -605,6 +612,18 @@ class DatabaseSeeder extends Seeder
             'status' => $status,
             'notes' => $notes,
         ]);
+    }
+
+    /**
+     * The platform administrator: no hotel and no role inside a hotel.
+     */
+    private function createSuperadmin(string $name, string $email): void
+    {
+        if (User::query()->where('email', $email)->exists()) {
+            return;
+        }
+
+        User::factory()->superadmin()->create(['name' => $name, 'email' => $email]);
     }
 
     private function createUser(Hotel $hotel, string $name, string $email, UserRole $role): void

@@ -114,3 +114,14 @@ const MONTH_NAMES = [
 export function monthYearLabel(isoDate) {
     return `${MONTH_NAMES[Number(isoDate.slice(5, 7)) - 1]} ${isoDate.slice(0, 4)}`;
 }
+
+/**
+ * Adds calendar months to a date, keeping the day of the month or, if the target month is shorter,
+ * its last day: 2026-01-31 plus one month is 2026-02-28.
+ */
+export function addMonths(isoDate, months) {
+    const [year, month, day] = isoDate.split('-').map(Number);
+    const lastDayOfTarget = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate();
+
+    return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDayOfTarget))).toISOString().slice(0, 10);
+}

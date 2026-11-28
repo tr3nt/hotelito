@@ -22,19 +22,30 @@ class EnsureUserHasActiveHotel
         /** @var User|null $user */
         $user = $request->user();
 
-        if ($user === null || ! $user->isActive() || ! $user->hasActiveHotel()) {
-            $accountDeactivated = $user !== null && ! $user->isActive();
+        if ($user === null || ! $user->isActive()) {
+            return $this->signOut($request, $user === null ? 'auth.hotel_inactive_session' : 'auth.account_deactivated_session');
+        }
 
-            Auth::guard('web')->logout();
+        // Platform staff have no hotel: send them to their own panel instead of closing the session.
+        if ($user->isSuperadmin()) {
+            return redirect()->route('admin.dashboard');
+        }
 
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
-            return redirect()
-                ->route('login')
-                ->with('error', __($accountDeactivated ? 'auth.account_deactivated_session' : 'auth.hotel_inactive_session'));
+        if (! $user->hasActiveHotel()) {
+            return $this->signOut($request, 'auth.hotel_inactive_session');
         }
 
         return $next($request);
+    }
+
+    private function signOut(Request $request, string $messageKey): Response
+    {
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()
+            ->route('login')
+            ->with('error', __($messageKey));
     }
 }
