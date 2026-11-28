@@ -20,7 +20,13 @@ const navItems = computed(() => [
         active: page.url.startsWith('/app/dashboard'),
         soon: false,
     },
-    { title: 'Habitaciones', icon: 'mdi-bed-double-outline', soon: true },
+    {
+        title: 'Habitaciones',
+        icon: 'mdi-bed-double-outline',
+        href: '/app/rooms',
+        active: page.url.startsWith('/app/rooms') || page.url.startsWith('/app/room-types'),
+        soon: false,
+    },
     { title: 'Calendario / Reservas', icon: 'mdi-calendar-month-outline', soon: true },
     { title: 'Huéspedes', icon: 'mdi-account-group-outline', soon: true },
 ]);

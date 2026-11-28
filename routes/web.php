@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\App\DashboardController;
+use App\Http\Controllers\App\RoomController;
+use App\Http\Controllers\App\RoomTypeController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Middleware\EnsureUserHasActiveHotel;
 use Illuminate\Support\Facades\Route;
@@ -27,4 +29,12 @@ Route::prefix('app')
         Route::redirect('/', '/app/dashboard');
 
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
+
+        Route::resource('room-types', RoomTypeController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->parameters(['room-types' => 'roomType']);
+
+        Route::patch('/rooms/{room}/status', [RoomController::class, 'updateStatus'])->name('rooms.status.update');
+        Route::resource('rooms', RoomController::class)
+            ->only(['index', 'store', 'update', 'destroy']);
     });

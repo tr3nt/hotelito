@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
+import LinkBtn from '../../Components/LinkBtn.vue';
 
 defineOptions({ layout: AppLayout });
 
@@ -14,10 +15,23 @@ const page = usePage();
 const firstName = computed(() => page.props.auth.user.name.split(' ')[0]);
 const hotelName = computed(() => page.props.auth.hotel.name);
 
+const roomsDetail = computed(() => {
+    if (props.stats.active_rooms === 0) {
+        return 'Aún no has agregado habitaciones';
+    }
+
+    return [
+        `${props.stats.available_rooms} disponibles`,
+        `${props.stats.cleaning_rooms} en limpieza`,
+        `${props.stats.maintenance_rooms} en mantenimiento`,
+    ].join(' · ');
+});
+
 const kpis = computed(() => [
     {
         title: 'Habitaciones activas',
         value: String(props.stats.active_rooms),
+        detail: roomsDetail.value,
         icon: 'mdi-bed-double-outline',
         color: 'primary',
     },
@@ -64,6 +78,7 @@ const kpis = computed(() => [
                     <v-card-text>
                         <div class="text-display-small font-weight-bold">{{ kpi.value }}</div>
                         <div class="text-title-medium">{{ kpi.title }}</div>
+                        <div v-if="kpi.detail" class="text-body-medium mt-1">{{ kpi.detail }}</div>
                     </v-card-text>
                 </v-card>
             </v-col>
@@ -74,12 +89,24 @@ const kpis = computed(() => [
                 <v-avatar color="primary" rounded="xl" size="72" class="flex-shrink-0">
                     <v-icon icon="mdi-flag-checkered" color="white" size="40" />
                 </v-avatar>
-                <div>
+                <div v-if="props.stats.active_rooms === 0">
                     <h2 class="text-headline-small font-weight-bold mb-2">Empecemos a preparar tu hotel</h2>
-                    <p class="text-body-large text-medium-emphasis">
+                    <p class="text-body-large text-medium-emphasis mb-4">
                         El siguiente paso es dar de alta tus habitaciones, con su nombre, capacidad y tarifa.
                         En cuanto las tengas, podrás registrar reservaciones y ver todo en el calendario.
                     </p>
+                    <LinkBtn href="/app/rooms" color="primary" variant="flat" size="large" prepend-icon="mdi-bed-double-outline">
+                        Agregar habitaciones
+                    </LinkBtn>
+                </div>
+                <div v-else>
+                    <h2 class="text-headline-small font-weight-bold mb-2">Tus habitaciones ya están listas</h2>
+                    <p class="text-body-large text-medium-emphasis mb-4">
+                        Revisa su estado y cámbialo con un clic cuando termine la limpieza o el mantenimiento.
+                    </p>
+                    <LinkBtn href="/app/rooms" color="primary" variant="flat" size="large" prepend-icon="mdi-bed-double-outline">
+                        Ver habitaciones
+                    </LinkBtn>
                 </div>
             </v-card-text>
         </v-card>

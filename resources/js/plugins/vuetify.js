@@ -23,6 +23,7 @@ export const hotelitoTheme = {
         warning: '#8F5B00',
         error: '#C62828',
         info: '#1565C0',
+        grey: '#616161', // "Fuera de servicio"; dark enough for AA with white text
     },
     variables: {
         // Slightly stronger secondary text so it stays readable on cream backgrounds.
