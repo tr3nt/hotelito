@@ -19,7 +19,7 @@ class AttemptLogin
     /**
      * Authenticate a hotel user and start a fresh session.
      *
-     * @throws ValidationException When credentials fail, the hotel is inactive or the user is throttled.
+     * @throws ValidationException When credentials fail, the account or the hotel is inactive or the user is throttled.
      */
     public function handle(Request $request, string $email, string $password, bool $remember): User
     {
@@ -39,6 +39,12 @@ class AttemptLogin
 
         /** @var User $user */
         $user = $guard->getLastAttempted();
+
+        if (! $user->isActive()) {
+            throw ValidationException::withMessages([
+                'email' => __('auth.account_deactivated'),
+            ]);
+        }
 
         if (! $user->hasActiveHotel()) {
             throw ValidationException::withMessages([

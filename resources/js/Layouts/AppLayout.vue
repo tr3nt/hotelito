@@ -4,6 +4,7 @@ import { router, usePage } from '@inertiajs/vue3';
 import { useDisplay } from 'vuetify';
 import GlobalSnackbar from '../Components/GlobalSnackbar.vue';
 import { useUiStore } from '../Stores/ui';
+import { usePermissions } from '../utils/permissions';
 
 const page = usePage();
 const ui = useUiStore();
@@ -11,6 +12,7 @@ const { mdAndUp, smAndUp } = useDisplay();
 
 const user = computed(() => page.props.auth.user);
 const hotel = computed(() => page.props.auth.hotel);
+const can = usePermissions();
 
 const navItems = computed(() => [
     {
@@ -48,7 +50,15 @@ const navItems = computed(() => [
         active: page.url.startsWith('/app/payments'),
         soon: false,
     },
-]);
+    {
+        title: 'Equipo',
+        icon: 'mdi-account-group-outline',
+        href: '/app/team',
+        active: page.url.startsWith('/app/team'),
+        soon: false,
+        visible: can.value.manage_team === true,
+    },
+].filter((item) => item.visible !== false));
 
 function logout() {
     router.post('/logout');

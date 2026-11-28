@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\App;
+
+use App\Enums\Permission;
+use App\Enums\UserRole;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
+
+class StoreTeamMemberRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()->can(Permission::ManageTeam->value);
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', $this->uniqueEmailRule()],
+            'role' => ['required', Rule::enum(UserRole::class)],
+            'password' => $this->passwordRules(),
+        ];
+    }
+
+    /**
+     * Unlike business tables, the email is unique across all hotels: people sign in with it and there are no subdomains.
+     */
+    protected function uniqueEmailRule(): Unique
+    {
+        return Rule::unique('users', 'email');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function passwordRules(): array
+    {
+        return ['required', 'string', 'min:8', 'max:255'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'name.required' => 'Escribe el nombre de la persona.',
+            'name.max' => 'El nombre es muy largo, usa máximo 255 caracteres.',
+            'email.required' => 'Escribe el correo electrónico. Lo usará para iniciar sesión.',
+            'email.email' => 'Revisa el correo, parece que no es válido (por ejemplo, nombre@correo.com).',
+            'email.max' => 'El correo es muy largo, usa máximo 255 caracteres.',
+            'email.unique' => 'Ese correo ya está registrado en Hotelito. Usa otro correo.',
+            'role.required' => 'Elige el rol de la persona.',
+            'role.enum' => 'El rol elegido no es válido. Elige uno de la lista.',
+            'password.required' => 'Escribe una contraseña temporal.',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+            'password.max' => 'La contraseña es muy larga, usa máximo 255 caracteres.',
+        ];
+    }
+}

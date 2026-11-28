@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserHasActiveHotel
 {
     /**
-     * Only users that belong to an active hotel may use the hotel panel.
+     * Only active users that belong to an active hotel may use the hotel panel.
      *
      * @param  Closure(Request): (Response)  $next
      */
@@ -22,7 +22,9 @@ class EnsureUserHasActiveHotel
         /** @var User|null $user */
         $user = $request->user();
 
-        if ($user === null || ! $user->hasActiveHotel()) {
+        if ($user === null || ! $user->isActive() || ! $user->hasActiveHotel()) {
+            $accountDeactivated = $user !== null && ! $user->isActive();
+
             Auth::guard('web')->logout();
 
             $request->session()->invalidate();
@@ -30,7 +32,7 @@ class EnsureUserHasActiveHotel
 
             return redirect()
                 ->route('login')
-                ->with('error', __('auth.hotel_inactive_session'));
+                ->with('error', __($accountDeactivated ? 'auth.account_deactivated_session' : 'auth.hotel_inactive_session'));
         }
 
         return $next($request);

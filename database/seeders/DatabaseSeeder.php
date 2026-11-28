@@ -49,8 +49,10 @@ class DatabaseSeeder extends Seeder
             ],
         );
 
-        $this->createOwner($posada, 'María Hernández', 'maria@posadalosarcos.mx');
-        $this->createOwner($casa, 'Carlos Ramírez', 'carlos@casabugambilia.mx');
+        $this->createUser($posada, 'María Hernández', 'maria@posadalosarcos.mx', UserRole::Owner);
+        $this->createUser($posada, 'Luisa Fernández', 'luisa@posadalosarcos.mx', UserRole::Manager);
+        $this->createUser($posada, 'Diego Ríos', 'diego@posadalosarcos.mx', UserRole::Receptionist);
+        $this->createUser($casa, 'Carlos Ramírez', 'carlos@casabugambilia.mx', UserRole::Owner);
 
         $this->seedPosadaRooms($posada);
         $this->seedCasaRooms($casa);
@@ -458,7 +460,7 @@ class DatabaseSeeder extends Seeder
         ]);
     }
 
-    private function createOwner(Hotel $hotel, string $name, string $email): void
+    private function createUser(Hotel $hotel, string $name, string $email, UserRole $role): void
     {
         if (User::query()->where('email', $email)->exists()) {
             return;
@@ -466,7 +468,7 @@ class DatabaseSeeder extends Seeder
 
         User::factory()
             ->for($hotel)
-            ->role(UserRole::Owner)
+            ->role($role)
             ->create(['name' => $name, 'email' => $email]);
     }
 }

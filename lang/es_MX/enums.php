@@ -44,4 +44,9 @@ return [
         'payment' => 'Pago / Anticipo',
         'refund' => 'Devolución',
     ],
+    'user_role_description' => [
+        'owner' => 'Control total del hotel, incluido el equipo de trabajo.',
+        'manager' => 'Opera todo el hotel, pero no administra al equipo.',
+        'receptionist' => 'Atiende el mostrador: reservas, huéspedes, cobros y limpieza de habitaciones.',
+    ],
 ];

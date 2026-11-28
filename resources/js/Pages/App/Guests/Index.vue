@@ -6,8 +6,11 @@ import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
 import GuestDetailDialog from '../../../Components/GuestDetailDialog.vue';
 import GuestFormDialog from '../../../Components/GuestFormDialog.vue';
 import { whatsappUrl } from '../../../utils/format';
+import { usePermissions } from '../../../utils/permissions';
 
 defineOptions({ layout: AppLayout });
+
+const can = usePermissions();
 
 const props = defineProps({
     guests: { type: Array, required: true },
@@ -270,6 +273,7 @@ function confirmDelete() {
                                 @click="openEdit(item)"
                             />
                             <v-btn
+                                v-if="can.delete_guests"
                                 icon="mdi-trash-can-outline"
                                 variant="text"
                                 color="error"

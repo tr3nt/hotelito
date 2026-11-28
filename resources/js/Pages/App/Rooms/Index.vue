@@ -7,8 +7,11 @@ import RoomFormDialog from '../../../Components/RoomFormDialog.vue';
 import RoomsSectionTabs from '../../../Components/RoomsSectionTabs.vue';
 import RoomTypeFormDialog from '../../../Components/RoomTypeFormDialog.vue';
 import { formatNightlyRate } from '../../../utils/format';
+import { usePermissions } from '../../../utils/permissions';
 
 defineOptions({ layout: AppLayout });
+
+const can = usePermissions();
 
 const props = defineProps({
     rooms: { type: Array, required: true },
@@ -147,7 +150,7 @@ function confirmDelete() {
                 </p>
             </div>
             <v-btn
-                v-if="roomTypes.length > 0"
+                v-if="roomTypes.length > 0 && can.manage_rooms"
                 color="primary"
                 variant="flat"
                 size="large"
@@ -170,9 +173,19 @@ function confirmDelete() {
                 Un tipo define la tarifa, la capacidad y las camas. Por ejemplo: «Habitación Estándar» o «Suite».
                 Después podrás agregar tus habitaciones.
             </p>
-            <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="roomTypeFormOpen = true">
+            <v-btn
+                v-if="can.manage_rooms"
+                color="primary"
+                variant="flat"
+                size="large"
+                prepend-icon="mdi-plus"
+                @click="roomTypeFormOpen = true"
+            >
                 Crear mi primer tipo de habitación
             </v-btn>
+            <p v-else class="text-body-large font-weight-bold">
+                Pídele a un encargado o al dueño que cree los tipos de habitación.
+            </p>
         </v-card>
 
         <template v-else>
@@ -237,7 +250,14 @@ function confirmDelete() {
                 </v-avatar>
                 <h2 class="text-headline-small font-weight-bold mb-2">Aún no tienes habitaciones</h2>
                 <p class="text-body-large text-medium-emphasis mb-6">Agrega la primera para empezar a organizar tu hotel.</p>
-                <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreateRoom">
+                <v-btn
+                    v-if="can.manage_rooms"
+                    color="primary"
+                    variant="flat"
+                    size="large"
+                    prepend-icon="mdi-plus"
+                    @click="openCreateRoom"
+                >
                     Agregar mi primera habitación
                 </v-btn>
             </v-card>
@@ -319,7 +339,7 @@ function confirmDelete() {
                             <p v-if="room.notes" class="text-body-medium text-medium-emphasis mt-3">{{ room.notes }}</p>
                         </v-card-text>
 
-                        <v-card-actions class="px-4 pb-4 ga-2">
+                        <v-card-actions v-if="can.manage_rooms" class="px-4 pb-4 ga-2">
                             <v-btn variant="tonal" color="primary" prepend-icon="mdi-pencil-outline" @click="openEditRoom(room)">
                                 Editar
                             </v-btn>

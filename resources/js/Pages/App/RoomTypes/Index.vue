@@ -6,8 +6,11 @@ import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
 import RoomsSectionTabs from '../../../Components/RoomsSectionTabs.vue';
 import RoomTypeFormDialog from '../../../Components/RoomTypeFormDialog.vue';
 import { formatNightlyRate } from '../../../utils/format';
+import { usePermissions } from '../../../utils/permissions';
 
 defineOptions({ layout: AppLayout });
+
+const can = usePermissions();
 
 defineProps({
     roomTypes: { type: Array, required: true },
@@ -67,7 +70,7 @@ function roomsLabel(count) {
                     Crea tipos de habitación para definir tarifa, capacidad y camas.
                 </p>
             </div>
-            <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
+            <v-btn v-if="can.manage_rooms" color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
                 Nuevo tipo de habitación
             </v-btn>
         </div>
@@ -82,7 +85,7 @@ function roomsLabel(count) {
             <p class="text-body-large text-medium-emphasis mb-6">
                 Empieza con uno, por ejemplo «Habitación Estándar» o «Suite». Después podrás agregar tus habitaciones.
             </p>
-            <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
+            <v-btn v-if="can.manage_rooms" color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
                 Crear mi primer tipo
             </v-btn>
         </v-card>
@@ -125,7 +128,7 @@ function roomsLabel(count) {
                         </p>
                     </v-card-text>
 
-                    <v-card-actions class="px-4 pb-4 ga-2">
+                    <v-card-actions v-if="can.manage_rooms" class="px-4 pb-4 ga-2">
                         <v-btn variant="tonal" color="primary" prepend-icon="mdi-pencil-outline" @click="openEdit(roomType)">
                             Editar
                         </v-btn>

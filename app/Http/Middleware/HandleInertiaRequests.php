@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Enums\Permission;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -47,7 +48,7 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * @return array{user: array<string, mixed>|null, hotel: array<string, mixed>|null}
+     * @return array{user: array<string, mixed>|null, hotel: array<string, mixed>|null, can: array<string, bool>}
      */
     private function authContext(Request $request): array
     {
@@ -55,12 +56,20 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
 
         if ($user === null) {
-            return ['user' => null, 'hotel' => null];
+            return ['user' => null, 'hotel' => null, 'can' => []];
         }
 
         $hotel = $user->hotel;
 
+        // One boolean per permission, so Vue can hide what the user is not allowed to do.
+        $can = [];
+
+        foreach (Permission::cases() as $permission) {
+            $can[$permission->value] = $user->can($permission->value);
+        }
+
         return [
+            'can' => $can,
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,

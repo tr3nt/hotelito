@@ -10,8 +10,11 @@ import PaymentFormDialog from '../../../Components/PaymentFormDialog.vue';
 import ReservationFormDialog from '../../../Components/ReservationFormDialog.vue';
 import { addDays, formatDay } from '../../../utils/dates';
 import { formatMoney } from '../../../utils/format';
+import { usePermissions } from '../../../utils/permissions';
 
 defineOptions({ layout: AppLayout });
+
+const can = usePermissions();
 
 const props = defineProps({
     today: { type: String, required: true },
@@ -218,6 +221,11 @@ function confirmTransition() {
         },
     );
 }
+
+// Refunds are only offered to users who may record them.
+const allowedPaymentTypes = computed(() =>
+    props.paymentTypes.filter((type) => type.value !== 'refund' || can.value.refund_payments),
+);
 
 // Payments and refunds of the reservation shown in the detail.
 const paymentFormOpen = ref(false);
@@ -514,7 +522,7 @@ const quickActions = {
             v-model="paymentFormOpen"
             :reservation="detailReservation"
             :methods="paymentMethods"
-            :types="paymentTypes"
+            :types="allowedPaymentTypes"
         />
         <ConfirmDialog
             v-model="deletePaymentOpen"

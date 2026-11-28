@@ -35,6 +35,7 @@ class UserFactory extends Factory
             'hotel_id' => Hotel::factory(),
             'password' => static::$password ??= Hash::make('password'),
             'role' => UserRole::Owner,
+            'is_active' => true,
             'remember_token' => Str::random(10),
         ];
     }
@@ -46,6 +47,16 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * An employee whose access was deactivated.
+     */
+    public function inactive(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_active' => false,
         ]);
     }
 

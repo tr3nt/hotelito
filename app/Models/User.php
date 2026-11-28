@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 
 /**
  * Not scoped by BelongsToHotel: the authentication guard resolves this model itself.
- * `hotel_id` and `role` are intentionally not fillable.
+ * `hotel_id`, `role` and `is_active` are intentionally not fillable.
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -23,6 +23,15 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /**
+     * Default attribute values, mirroring the database defaults.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_active' => true,
+    ];
 
     /**
      * Get the attributes that should be cast.
@@ -35,6 +44,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
+            'is_active' => 'boolean',
         ];
     }
 
@@ -49,6 +59,14 @@ class User extends Authenticatable
     public function belongsToHotel(int $hotelId): bool
     {
         return $this->hotel_id !== null && (int) $this->hotel_id === $hotelId;
+    }
+
+    /**
+     * Deactivated employees keep their record (and the payments they recorded) but cannot use the system.
+     */
+    public function isActive(): bool
+    {
+        return $this->is_active === true;
     }
 
     /**

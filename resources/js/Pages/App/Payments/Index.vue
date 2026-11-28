@@ -5,8 +5,11 @@ import AppLayout from '../../../Layouts/AppLayout.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
 import { addDays, formatDay } from '../../../utils/dates';
 import { formatDateTime, formatMoney } from '../../../utils/format';
+import { usePermissions } from '../../../utils/permissions';
 
 defineOptions({ layout: AppLayout });
+
+const can = usePermissions();
 
 const props = defineProps({
     today: { type: String, required: true },
@@ -111,7 +114,7 @@ function clearMovementFilters() {
     type.value = null;
 }
 
-const headers = [
+const allHeaders = [
     { title: 'Fecha y hora', key: 'paid_at', sortable: false },
     { title: 'Reserva', key: 'reservation', sortable: false },
     { title: 'Huésped', key: 'guest', sortable: false },
@@ -122,6 +125,9 @@ const headers = [
     { title: 'Monto', key: 'amount', sortable: false, align: 'end' },
     { title: 'Acciones', key: 'actions', sortable: false, align: 'end' },
 ];
+
+// Only users who may delete payments get the actions column.
+const headers = computed(() => allHeaders.filter((header) => header.key !== 'actions' || can.value.delete_payments));
 
 // Cards of the cut: the three usual methods always, "Otro" only when it has movements.
 const methodCards = computed(() =>
@@ -339,6 +345,7 @@ function confirmDelete() {
 
                 <template #item.actions="{ item }">
                     <v-btn
+                        v-if="can.delete_payments"
                         icon="mdi-trash-can-outline"
                         variant="text"
                         color="error"

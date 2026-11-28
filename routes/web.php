@@ -8,8 +8,11 @@ use App\Http\Controllers\App\PaymentController;
 use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
 use App\Http\Controllers\App\RoomTypeController;
+use App\Http\Controllers\App\TeamController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Middleware\EnsureUserHasActiveHotel;
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 // Public site and authentication.
@@ -24,28 +27,45 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
 
+// User is not tenant-scoped (the auth guard loads it itself), so team members are scoped here:
+// `{member}` only resolves to users of the authenticated user's own hotel, anything else is a 404.
+Route::bind('member', function (string $value): User {
+    $hotelId = Auth::user()?->hotel_id ?? abort(404);
+
+    return User::query()->where('hotel_id', $hotelId)->findOrFail($value);
+});
+
 // Hotel panel. The tenant is resolved from the authenticated user's session.
+// Permissions come from the role matrix in App\Enums\UserRole: each `can:` below is a gate of the same name.
 Route::prefix('app')
     ->name('app.')
     ->middleware(['auth', EnsureUserHasActiveHotel::class])
     ->group(function () {
         Route::redirect('/', '/app/dashboard');
-
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
-        Route::resource('room-types', RoomTypeController::class)
-            ->only(['index', 'store', 'update', 'destroy'])
-            ->parameters(['room-types' => 'roomType']);
-
+        // Rooms and room types: everyone can look and change the cleaning status; only managers and owners edit them.
+        Route::get('/room-types', [RoomTypeController::class, 'index'])->name('room-types.index');
+        Route::get('/rooms', [RoomController::class, 'index'])->name('rooms.index');
         Route::patch('/rooms/{room}/status', [RoomController::class, 'updateStatus'])->name('rooms.status.update');
-        Route::resource('rooms', RoomController::class)
-            ->only(['index', 'store', 'update', 'destroy']);
+        Route::middleware('can:manage_rooms')->group(function () {
+            Route::resource('room-types', RoomTypeController::class)
+                ->only(['store', 'update', 'destroy'])
+                ->parameters(['room-types' => 'roomType']);
+            Route::resource('rooms', RoomController::class)
+                ->only(['store', 'update', 'destroy']);
+        });
 
+        // Guests: everyone creates and edits; only managers and owners delete.
         Route::get('/guests/search', [GuestController::class, 'search'])->name('guests.search');
         Route::get('/guests/{guest}/stays', [GuestController::class, 'stays'])->name('guests.stays');
         Route::resource('guests', GuestController::class)
-            ->only(['index', 'store', 'update', 'destroy']);
+            ->only(['index', 'store', 'update']);
+        Route::delete('/guests/{guest}', [GuestController::class, 'destroy'])
+            ->middleware('can:delete_guests')
+            ->name('guests.destroy');
 
+        // Reservations: front-desk work, open to every role.
         Route::get('/reservations/available-rooms', [ReservationController::class, 'availableRooms'])
             ->name('reservations.available-rooms');
         Route::patch('/reservations/{reservation}/status', [ReservationController::class, 'updateStatus'])
@@ -53,8 +73,20 @@ Route::prefix('app')
         Route::resource('reservations', ReservationController::class)
             ->only(['index', 'store', 'update']);
 
+        // Payments: everyone records payments and sees the cash register. Refunds are checked in
+        // StorePaymentRequest; deleting a payment needs its own permission.
         Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
         Route::post('/reservations/{reservation}/payments', [PaymentController::class, 'store'])
             ->name('reservations.payments.store');
-        Route::delete('/payments/{payment}', [PaymentController::class, 'destroy'])->name('payments.destroy');
+        Route::delete('/payments/{payment}', [PaymentController::class, 'destroy'])
+            ->middleware('can:delete_payments')
+            ->name('payments.destroy');
+
+        // Team: owners only.
+        Route::middleware('can:manage_team')->prefix('team')->name('team.')->group(function () {
+            Route::get('/', [TeamController::class, 'index'])->name('index');
+            Route::post('/', [TeamController::class, 'store'])->name('store');
+            Route::put('/{member}', [TeamController::class, 'update'])->name('update');
+            Route::patch('/{member}/toggle-active', [TeamController::class, 'toggleActive'])->name('toggle-active');
+        });
     });

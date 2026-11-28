@@ -6,6 +6,7 @@ namespace App\Http\Requests\App;
 
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
+use App\Enums\Permission;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,8 +15,15 @@ use Illuminate\Validation\Validator;
 
 class StorePaymentRequest extends FormRequest
 {
+    /**
+     * Anyone can record a payment, but refunds need the `refund_payments` permission.
+     */
     public function authorize(): bool
     {
+        if ($this->input('type') === PaymentType::Refund->value) {
+            return $this->user()->can(Permission::RefundPayments->value);
+        }
+
         return true;
     }
 

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useDisplay } from 'vuetify';
 import { formatDay } from '../utils/dates';
 import { formatDateTime, formatMoney, formatNightlyRate, whatsappUrl } from '../utils/format';
+import { usePermissions } from '../utils/permissions';
 
 const props = defineProps({
     modelValue: { type: Boolean, required: true },
@@ -12,6 +13,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'edit', 'transition', 'register-payment', 'delete-payment']);
 
 const { smAndUp } = useDisplay();
+const can = usePermissions();
 
 const actions = {
     confirmed: { label: 'Confirmar reserva', icon: 'mdi-check-circle-outline', color: 'info', variant: 'flat' },
@@ -162,6 +164,7 @@ const whatsapp = computed(() => whatsappUrl(props.reservation?.guest?.phone));
                                     {{ payment.type === 'refund' ? '−' : '' }}{{ formatMoney(payment.amount) }}
                                 </strong>
                                 <v-btn
+                                    v-if="can.delete_payments"
                                     icon="mdi-trash-can-outline"
                                     size="small"
                                     variant="text"
