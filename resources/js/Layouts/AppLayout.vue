@@ -1,0 +1,141 @@
+<script setup>
+import { computed } from 'vue';
+import { router, usePage } from '@inertiajs/vue3';
+import { useDisplay } from 'vuetify';
+import GlobalSnackbar from '../Components/GlobalSnackbar.vue';
+import { useUiStore } from '../Stores/ui';
+
+const page = usePage();
+const ui = useUiStore();
+const { mdAndUp, smAndUp } = useDisplay();
+
+const user = computed(() => page.props.auth.user);
+const hotel = computed(() => page.props.auth.hotel);
+
+const navItems = computed(() => [
+    {
+        title: 'Inicio',
+        icon: 'mdi-home-outline',
+        href: '/app/dashboard',
+        active: page.url.startsWith('/app/dashboard'),
+        soon: false,
+    },
+    { title: 'Habitaciones', icon: 'mdi-bed-double-outline', soon: true },
+    { title: 'Calendario / Reservas', icon: 'mdi-calendar-month-outline', soon: true },
+    { title: 'Huéspedes', icon: 'mdi-account-group-outline', soon: true },
+]);
+
+function logout() {
+    router.post('/logout');
+}
+</script>
+
+<template>
+    <v-app>
+        <v-navigation-drawer
+            :model-value="mdAndUp || ui.sidebarOpen"
+            :permanent="mdAndUp"
+            :temporary="!mdAndUp"
+            width="280"
+            border="e"
+            aria-label="Menú principal"
+            @update:model-value="ui.sidebarOpen = $event"
+        >
+            <div class="pa-5 pb-4">
+                <div class="d-flex align-center ga-3">
+                    <v-avatar color="primary" rounded="lg" size="48">
+                        <v-icon icon="mdi-bed-double-outline" color="white" size="28" />
+                    </v-avatar>
+                    <div class="min-width-0">
+                        <div class="text-title-medium font-weight-bold text-wrap">{{ hotel?.name }}</div>
+                        <div class="text-body-medium text-medium-emphasis">
+                            <v-icon icon="mdi-map-marker-outline" size="16" />
+                            {{ hotel?.city }}, {{ hotel?.state }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <v-divider />
+
+            <v-list nav class="pa-3" density="comfortable">
+                <template v-for="item in navItems" :key="item.title">
+                    <v-list-item
+                        v-if="!item.soon"
+                        :prepend-icon="item.icon"
+                        :title="item.title"
+                        :active="item.active"
+                        color="primary"
+                        rounded="lg"
+                        class="mb-1"
+                        @click="router.visit(item.href); ui.closeSidebar()"
+                    />
+
+                    <!-- Upcoming sections: visible but not navigable yet -->
+                    <v-list-item
+                        v-else
+                        :prepend-icon="item.icon"
+                        rounded="lg"
+                        class="mb-1 nav-soon"
+                        aria-disabled="true"
+                        tabindex="-1"
+                    >
+                        <v-list-item-title class="text-wrap">{{ item.title }}</v-list-item-title>
+                        <template #append>
+                            <v-chip color="accent" variant="flat" size="small" class="font-weight-bold">Pronto</v-chip>
+                        </template>
+                    </v-list-item>
+                </template>
+            </v-list>
+        </v-navigation-drawer>
+
+        <v-app-bar flat border="b" color="surface" height="72">
+            <v-app-bar-nav-icon
+                v-if="!mdAndUp"
+                aria-label="Abrir menú"
+                @click="ui.toggleSidebar()"
+            />
+
+            <v-app-bar-title v-if="!mdAndUp" class="text-title-medium font-weight-bold">
+                {{ hotel?.name }}
+            </v-app-bar-title>
+            <v-spacer />
+
+            <div v-if="smAndUp" class="text-right mr-4">
+                <div class="text-body-large font-weight-bold">{{ user?.name }}</div>
+                <v-chip color="secondary" variant="flat" size="x-small" class="font-weight-bold">
+                    {{ user?.role_label }}
+                </v-chip>
+            </div>
+
+            <v-btn
+                variant="outlined"
+                color="primary"
+                class="mr-3"
+                prepend-icon="mdi-logout"
+                @click="logout"
+            >
+                Cerrar sesión
+            </v-btn>
+        </v-app-bar>
+
+        <v-main>
+            <v-container class="py-6 py-md-8">
+                <slot />
+            </v-container>
+        </v-main>
+
+        <GlobalSnackbar />
+    </v-app>
+</template>
+
+<style scoped>
+.nav-soon {
+    cursor: default;
+    pointer-events: none;
+}
+
+.min-width-0 {
+    min-width: 0;
+}
+</style>
