@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Resources;
+
+use App\Models\Reservation;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin Reservation
+ */
+class ReservationResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'code' => $this->code,
+            'room_id' => $this->room_id,
+            'guest_id' => $this->guest_id,
+            'check_in_date' => $this->check_in_date->toDateString(),
+            'check_out_date' => $this->check_out_date->toDateString(),
+            'nights' => $this->nights,
+            'adults' => $this->adults,
+            'children' => $this->children,
+            'nightly_rate' => (float) $this->nightly_rate,
+            'total_amount' => (float) $this->total_amount,
+            'paid_amount' => (float) $this->paid_amount,
+            'balance_due' => $this->balance_due,
+            'status' => $this->status->value,
+            'status_label' => $this->status->label(),
+            'status_color' => $this->status->color(),
+            'allowed_transitions' => array_map(fn ($status) => $status->value, $this->status->allowedTransitions()),
+            'is_editable' => $this->status->isEditable(),
+            'source' => $this->source->value,
+            'source_label' => $this->source->label(),
+            'notes' => $this->notes,
+            'checked_in_at' => $this->checked_in_at?->toIso8601String(),
+            'checked_out_at' => $this->checked_out_at?->toIso8601String(),
+            'guest' => $this->whenLoaded('guest', fn () => [
+                'id' => $this->guest->id,
+                'full_name' => $this->guest->full_name,
+                'phone' => $this->guest->phone,
+                'email' => $this->guest->email,
+                'is_vip' => $this->guest->is_vip,
+            ]),
+            'room' => $this->whenLoaded('room', fn () => [
+                'id' => $this->room->id,
+                'name' => $this->room->name,
+                'floor' => $this->room->floor,
+                'room_type_name' => $this->room->relationLoaded('roomType') ? $this->room->roomType?->name : null,
+            ]),
+        ];
+    }
+}

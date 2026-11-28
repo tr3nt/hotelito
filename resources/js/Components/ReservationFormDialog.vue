@@ -1,0 +1,452 @@
+<script setup>
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useForm } from '@inertiajs/vue3';
+import { useDisplay } from 'vuetify';
+import { addDays, diffDays, isValidStay } from '../utils/dates';
+import { formatMoney, formatNightlyRate } from '../utils/format';
+import { getJson } from '../utils/http';
+
+const props = defineProps({
+    modelValue: { type: Boolean, required: true },
+    // Null creates a new reservation; an object edits it.
+    reservation: { type: Object, default: null },
+    // Optional room and check-in date chosen by clicking an empty calendar cell.
+    prefill: { type: Object, default: null },
+    sources: { type: Array, required: true },
+    today: { type: String, required: true },
+});
+
+const emit = defineEmits(['update:modelValue']);
+
+const { smAndUp } = useDisplay();
+
+const form = useForm({
+    guest_id: null,
+    room_id: null,
+    check_in_date: '',
+    check_out_date: '',
+    adults: 2,
+    children: 0,
+    nightly_rate: '',
+    paid_amount: '',
+    source: 'direct',
+    notes: '',
+});
+
+const isEditing = computed(() => props.reservation !== null);
+
+// Rooms that are free for the chosen dates.
+const availableRooms = ref([]);
+const loadingRooms = ref(false);
+let roomsRequest = 0;
+
+const roomItems = computed(() =>
+    availableRooms.value.map((room) => ({
+        title: `${room.name} · ${room.room_type_name}`,
+        subtitle: formatNightlyRate(room.base_price),
+        value: room.id,
+    })),
+);
+
+const selectedRoom = computed(() => availableRooms.value.find((room) => room.id === form.room_id) ?? null);
+
+async function refreshAvailableRooms() {
+    if (!isValidStay(form.check_in_date, form.check_out_date)) {
+        availableRooms.value = [];
+        return;
+    }
+
+    const request = ++roomsRequest;
+    loadingRooms.value = true;
+
+    try {
+        const rooms = await getJson('/app/reservations/available-rooms', {
+            check_in_date: form.check_in_date,
+            check_out_date: form.check_out_date,
+            ignore_reservation_id: props.reservation?.id,
+        });
+
+        // Ignore answers of older requests that arrive late.
+        if (request !== roomsRequest) {
+            return;
+        }
+
+        availableRooms.value = rooms;
+
+        const chosen = rooms.find((room) => room.id === form.room_id);
+
+        if (!chosen) {
+            form.room_id = null;
+        } else if (form.nightly_rate === '') {
+            form.nightly_rate = String(chosen.base_price);
+        }
+    } catch {
+        if (request === roomsRequest) {
+            availableRooms.value = [];
+        }
+    } finally {
+        if (request === roomsRequest) {
+            loadingRooms.value = false;
+        }
+    }
+}
+
+// Choosing a room suggests its base rate, which can still be edited.
+function onRoomChange(roomId) {
+    const room = availableRooms.value.find((item) => item.id === roomId);
+
+    if (room) {
+        form.nightly_rate = String(room.base_price);
+    }
+}
+
+watch(
+    () => form.check_in_date,
+    (checkIn, previous) => {
+        if (!checkIn || !previous) {
+            return;
+        }
+
+        // Keep the stay length when the arrival moves, and never leave check-out before check-in.
+        if (!isValidStay(checkIn, form.check_out_date)) {
+            form.check_out_date = addDays(checkIn, 1);
+        }
+    },
+);
+
+watch(() => [form.check_in_date, form.check_out_date], refreshAvailableRooms);
+
+// Guest autocomplete, backed by /app/guests/search.
+const guestSearch = ref('');
+const guestResults = ref([]);
+const selectedGuest = ref(null);
+const loadingGuests = ref(false);
+let guestTimer = null;
+let guestsRequest = 0;
+
+const guestItems = computed(() => {
+    const items = [...guestResults.value];
+
+    if (selectedGuest.value && !items.some((guest) => guest.id === selectedGuest.value.id)) {
+        items.unshift(selectedGuest.value);
+    }
+
+    return items;
+});
+
+async function searchGuests(term) {
+    const request = ++guestsRequest;
+    loadingGuests.value = true;
+
+    try {
+        const guests = await getJson('/app/guests/search', { search: term });
+
+        if (request === guestsRequest) {
+            guestResults.value = guests;
+        }
+    } catch {
+        if (request === guestsRequest) {
+            guestResults.value = [];
+        }
+    } finally {
+        if (request === guestsRequest) {
+            loadingGuests.value = false;
+        }
+    }
+}
+
+watch(guestSearch, (term) => {
+    clearTimeout(guestTimer);
+
+    // The field repeats the chosen guest's name; there is nothing new to look up.
+    if (selectedGuest.value && term === selectedGuest.value.full_name) {
+        return;
+    }
+
+    guestTimer = setTimeout(() => searchGuests(term ?? ''), 250);
+});
+
+watch(
+    () => form.guest_id,
+    (guestId) => {
+        selectedGuest.value = guestItems.value.find((guest) => guest.id === guestId) ?? null;
+    },
+);
+
+onBeforeUnmount(() => clearTimeout(guestTimer));
+
+// Live amounts in MXN.
+const nights = computed(() => (isValidStay(form.check_in_date, form.check_out_date) ? diffDays(form.check_in_date, form.check_out_date) : 0));
+const nightlyRate = computed(() => {
+    if (form.nightly_rate !== '' && form.nightly_rate !== null) {
+        return Number(form.nightly_rate) || 0;
+    }
+
+    return selectedRoom.value?.base_price ?? 0;
+});
+const totalAmount = computed(() => Math.round(nights.value * nightlyRate.value * 100) / 100);
+const paidAmount = computed(() => Number(form.paid_amount) || 0);
+const balanceDue = computed(() => Math.round((totalAmount.value - paidAmount.value) * 100) / 100);
+
+// Reload the form every time the dialog opens, so it never shows stale data.
+watch(
+    () => props.modelValue,
+    (open) => {
+        if (!open) {
+            return;
+        }
+
+        const reservation = props.reservation;
+        const checkIn = reservation?.check_in_date ?? props.prefill?.check_in_date ?? props.today;
+
+        form.clearErrors();
+        form.defaults({
+            guest_id: reservation?.guest_id ?? null,
+            room_id: reservation?.room_id ?? props.prefill?.room_id ?? null,
+            check_in_date: checkIn,
+            check_out_date: reservation?.check_out_date ?? addDays(checkIn, 1),
+            adults: reservation?.adults ?? 2,
+            children: reservation?.children ?? 0,
+            nightly_rate: reservation ? String(reservation.nightly_rate) : '',
+            paid_amount: reservation && reservation.paid_amount > 0 ? String(reservation.paid_amount) : '',
+            source: reservation?.source ?? 'direct',
+            notes: reservation?.notes ?? '',
+        });
+        form.reset();
+
+        selectedGuest.value = reservation?.guest ?? null;
+        guestResults.value = reservation?.guest ? [reservation.guest] : [];
+        guestSearch.value = reservation?.guest?.full_name ?? '';
+
+        if (!reservation) {
+            searchGuests('');
+        }
+
+        refreshAvailableRooms();
+    },
+    { immediate: true },
+);
+
+function close() {
+    emit('update:modelValue', false);
+}
+
+function submit() {
+    const options = { preserveScroll: true, onSuccess: close };
+
+    if (isEditing.value) {
+        form.put(`/app/reservations/${props.reservation.id}`, options);
+    } else {
+        form.post('/app/reservations', options);
+    }
+}
+</script>
+
+<template>
+    <v-dialog
+        :model-value="modelValue"
+        max-width="720"
+        :fullscreen="!smAndUp"
+        scrollable
+        :persistent="form.processing"
+        @update:model-value="emit('update:modelValue', $event)"
+    >
+        <v-card>
+            <v-card-title class="text-headline-small font-weight-bold pa-6 pb-2">
+                {{ isEditing ? `Editar reserva ${reservation.code}` : 'Nueva reserva' }}
+            </v-card-title>
+
+            <v-card-text class="px-6 pt-4">
+                <v-alert v-if="form.errors.status" type="error" variant="tonal" class="mb-4">
+                    {{ form.errors.status }}
+                </v-alert>
+
+                <v-form id="reservation-form" @submit.prevent="submit">
+                    <h3 class="text-title-medium font-weight-bold mb-3">
+                        <v-icon icon="mdi-calendar-range" color="primary" class="mr-1" /> Fechas y habitación
+                    </h3>
+                    <v-row dense>
+                        <v-col cols="12" sm="6">
+                            <v-text-field
+                                v-model="form.check_in_date"
+                                label="Entrada"
+                                type="date"
+                                :error-messages="form.errors.check_in_date"
+                            />
+                        </v-col>
+                        <v-col cols="12" sm="6">
+                            <v-text-field
+                                v-model="form.check_out_date"
+                                label="Salida"
+                                type="date"
+                                :min="form.check_in_date ? addDays(form.check_in_date, 1) : undefined"
+                                :error-messages="form.errors.check_out_date"
+                            />
+                        </v-col>
+                        <v-col cols="12">
+                            <v-select
+                                v-model="form.room_id"
+                                :items="roomItems"
+                                label="Habitación disponible"
+                                :loading="loadingRooms"
+                                :no-data-text="nights > 0
+                                    ? 'No hay habitaciones libres en esas fechas. Prueba con otras fechas.'
+                                    : 'Elige primero las fechas de entrada y salida.'"
+                                :error-messages="form.errors.room_id"
+                                @update:model-value="onRoomChange"
+                            >
+                                <template #item="{ props: itemProps, item }">
+                                    <v-list-item v-bind="itemProps" :subtitle="item.raw.subtitle" />
+                                </template>
+                            </v-select>
+                        </v-col>
+                    </v-row>
+
+                    <h3 class="text-title-medium font-weight-bold mt-4 mb-3">
+                        <v-icon icon="mdi-account-outline" color="primary" class="mr-1" /> Huésped
+                    </h3>
+                    <v-autocomplete
+                        v-model="form.guest_id"
+                        v-model:search="guestSearch"
+                        :items="guestItems"
+                        item-title="full_name"
+                        item-value="id"
+                        label="Buscar huésped"
+                        placeholder="Escribe nombre, teléfono o correo"
+                        no-filter
+                        :loading="loadingGuests"
+                        no-data-text="No encontramos huéspedes. Si es nuevo, regístralo primero en la sección Huéspedes."
+                        :error-messages="form.errors.guest_id"
+                    >
+                        <template #item="{ props: itemProps, item }">
+                            <v-list-item
+                                v-bind="itemProps"
+                                :subtitle="[item.raw.phone, item.raw.email].filter(Boolean).join(' · ')"
+                            >
+                                <template v-if="item.raw.is_vip" #append>
+                                    <v-chip color="accent" variant="flat" size="x-small" prepend-icon="mdi-star">VIP</v-chip>
+                                </template>
+                            </v-list-item>
+                        </template>
+                    </v-autocomplete>
+
+                    <h3 class="text-title-medium font-weight-bold mt-4 mb-3">
+                        <v-icon icon="mdi-cash-multiple" color="primary" class="mr-1" /> Personas y pagos
+                    </h3>
+                    <v-row dense>
+                        <v-col cols="6" sm="3">
+                            <v-text-field
+                                v-model="form.adults"
+                                label="Adultos"
+                                type="number"
+                                inputmode="numeric"
+                                min="1"
+                                max="20"
+                                :error-messages="form.errors.adults"
+                            />
+                        </v-col>
+                        <v-col cols="6" sm="3">
+                            <v-text-field
+                                v-model="form.children"
+                                label="Niños"
+                                type="number"
+                                inputmode="numeric"
+                                min="0"
+                                max="20"
+                                :error-messages="form.errors.children"
+                            />
+                        </v-col>
+                        <v-col cols="12" sm="6">
+                            <v-select
+                                v-model="form.source"
+                                :items="sources"
+                                item-title="label"
+                                item-value="value"
+                                label="¿Cómo llegó la reserva?"
+                                :error-messages="form.errors.source"
+                            />
+                        </v-col>
+                        <v-col cols="12" sm="6">
+                            <v-text-field
+                                v-model="form.nightly_rate"
+                                label="Tarifa por noche"
+                                type="number"
+                                inputmode="decimal"
+                                min="0"
+                                step="0.01"
+                                prefix="$"
+                                suffix="MXN"
+                                :hint="selectedRoom ? `Tarifa base: ${formatNightlyRate(selectedRoom.base_price)}` : 'Se llena al elegir la habitación'"
+                                persistent-hint
+                                :error-messages="form.errors.nightly_rate"
+                            />
+                        </v-col>
+                        <v-col cols="12" sm="6">
+                            <v-text-field
+                                v-model="form.paid_amount"
+                                label="Anticipo pagado"
+                                type="number"
+                                inputmode="decimal"
+                                min="0"
+                                step="0.01"
+                                prefix="$"
+                                suffix="MXN"
+                                hint="Déjalo vacío si aún no pagan."
+                                persistent-hint
+                                :error-messages="form.errors.paid_amount"
+                            />
+                        </v-col>
+                    </v-row>
+
+                    <v-card variant="tonal" color="secondary" class="pa-4 mt-4" aria-live="polite">
+                        <div class="d-flex justify-space-between text-body-large">
+                            <span>Noches</span>
+                            <strong>{{ nights }}</strong>
+                        </div>
+                        <div class="d-flex justify-space-between text-body-large">
+                            <span>Total</span>
+                            <strong>{{ formatMoney(totalAmount) }}</strong>
+                        </div>
+                        <div class="d-flex justify-space-between text-body-large">
+                            <span>Pagado</span>
+                            <strong>{{ formatMoney(paidAmount) }}</strong>
+                        </div>
+                        <v-divider class="my-2" />
+                        <div class="d-flex justify-space-between text-title-medium font-weight-bold">
+                            <span>Saldo pendiente</span>
+                            <span>{{ formatMoney(balanceDue) }}</span>
+                        </div>
+                        <p v-if="balanceDue < 0" class="text-body-medium text-error mt-2">
+                            El anticipo es mayor al total. Revisa los montos.
+                        </p>
+                    </v-card>
+
+                    <v-textarea
+                        v-model="form.notes"
+                        label="Notas (opcional)"
+                        placeholder="Por ejemplo: llegan después de las 9 pm"
+                        rows="2"
+                        auto-grow
+                        class="mt-4"
+                        :error-messages="form.errors.notes"
+                    />
+                </v-form>
+            </v-card-text>
+
+            <v-card-actions class="px-6 pb-6 ga-2">
+                <v-spacer />
+                <v-btn variant="text" size="large" :disabled="form.processing" @click="close">Cancelar</v-btn>
+                <v-btn
+                    type="submit"
+                    form="reservation-form"
+                    color="primary"
+                    variant="flat"
+                    size="large"
+                    :loading="form.processing"
+                >
+                    {{ isEditing ? 'Guardar cambios' : 'Crear reserva' }}
+                </v-btn>
+            </v-card-actions>
+        </v-card>
+    </v-dialog>
+</template>

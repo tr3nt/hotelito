@@ -1,0 +1,178 @@
+<script setup>
+import { computed } from 'vue';
+import { useDisplay } from 'vuetify';
+import { formatDay } from '../utils/dates';
+import { formatDateTime, formatMoney, formatNightlyRate, whatsappUrl } from '../utils/format';
+
+const props = defineProps({
+    modelValue: { type: Boolean, required: true },
+    reservation: { type: Object, default: null },
+});
+
+const emit = defineEmits(['update:modelValue', 'edit', 'transition']);
+
+const { smAndUp } = useDisplay();
+
+const actions = {
+    confirmed: { label: 'Confirmar reserva', icon: 'mdi-check-circle-outline', color: 'info', variant: 'flat' },
+    checked_in: { label: 'Hacer check-in', icon: 'mdi-login', color: 'success', variant: 'flat' },
+    checked_out: { label: 'Hacer check-out', icon: 'mdi-logout', color: 'primary', variant: 'flat' },
+    cancelled: { label: 'Cancelar reserva', icon: 'mdi-close-circle-outline', color: 'error', variant: 'text' },
+    no_show: { label: 'No se presentó', icon: 'mdi-account-off-outline', color: 'error', variant: 'text' },
+};
+
+const availableActions = computed(() =>
+    (props.reservation?.allowed_transitions ?? []).map((status) => ({ status, ...actions[status] })),
+);
+
+const whatsapp = computed(() => whatsappUrl(props.reservation?.guest?.phone));
+</script>
+
+<template>
+    <v-dialog
+        :model-value="modelValue"
+        max-width="680"
+        :fullscreen="!smAndUp"
+        scrollable
+        @update:model-value="emit('update:modelValue', $event)"
+    >
+        <v-card v-if="reservation">
+            <v-card-item class="pa-6 pb-2">
+                <v-card-title class="text-headline-small font-weight-bold text-wrap d-flex align-center flex-wrap ga-2">
+                    Reserva {{ reservation.code }}
+                    <v-chip :color="reservation.status_color" variant="flat" size="small" class="font-weight-bold">
+                        {{ reservation.status_label }}
+                    </v-chip>
+                </v-card-title>
+                <v-card-subtitle class="text-body-large">{{ reservation.source_label }}</v-card-subtitle>
+            </v-card-item>
+
+            <v-card-text class="px-6">
+                <v-list lines="two" class="pa-0" bg-color="transparent">
+                    <v-list-item prepend-icon="mdi-account-outline" title="Huésped">
+                        <template #subtitle>
+                            <span class="text-body-large">{{ reservation.guest?.full_name }}</span>
+                            <v-chip
+                                v-if="reservation.guest?.is_vip"
+                                color="accent"
+                                variant="flat"
+                                size="x-small"
+                                prepend-icon="mdi-star"
+                                class="ml-2"
+                            >
+                                VIP
+                            </v-chip>
+                            <div v-if="reservation.guest?.phone">{{ reservation.guest.phone }}</div>
+                        </template>
+                        <template v-if="whatsapp" #append>
+                            <v-btn
+                                :href="whatsapp"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                color="success"
+                                variant="tonal"
+                                prepend-icon="mdi-whatsapp"
+                            >
+                                WhatsApp
+                            </v-btn>
+                        </template>
+                    </v-list-item>
+                    <v-list-item
+                        prepend-icon="mdi-bed-double-outline"
+                        title="Habitación"
+                        :subtitle="`${reservation.room?.name} · ${reservation.room?.room_type_name}`"
+                    />
+                    <v-list-item
+                        prepend-icon="mdi-calendar-range"
+                        title="Estancia"
+                        :subtitle="`${formatDay(reservation.check_in_date)} → ${formatDay(reservation.check_out_date)} · ${reservation.nights} ${reservation.nights === 1 ? 'noche' : 'noches'}`"
+                    />
+                    <v-list-item
+                        prepend-icon="mdi-account-multiple-outline"
+                        title="Personas"
+                        :subtitle="`${reservation.adults} ${reservation.adults === 1 ? 'adulto' : 'adultos'}${reservation.children > 0 ? ` · ${reservation.children} ${reservation.children === 1 ? 'niño' : 'niños'}` : ''}`"
+                    />
+                    <v-list-item
+                        v-if="reservation.checked_in_at"
+                        prepend-icon="mdi-login"
+                        title="Check-in realizado"
+                        :subtitle="formatDateTime(reservation.checked_in_at)"
+                    />
+                    <v-list-item
+                        v-if="reservation.checked_out_at"
+                        prepend-icon="mdi-logout"
+                        title="Check-out realizado"
+                        :subtitle="formatDateTime(reservation.checked_out_at)"
+                    />
+                </v-list>
+
+                <h3 class="text-title-medium font-weight-bold mt-4 mb-2">Desglose en MXN</h3>
+                <v-card variant="tonal" color="secondary" class="pa-4">
+                    <div class="d-flex justify-space-between text-body-large">
+                        <span>Tarifa</span>
+                        <span>{{ formatNightlyRate(reservation.nightly_rate) }}</span>
+                    </div>
+                    <div class="d-flex justify-space-between text-body-large">
+                        <span>Total ({{ reservation.nights }} {{ reservation.nights === 1 ? 'noche' : 'noches' }})</span>
+                        <strong>{{ formatMoney(reservation.total_amount) }}</strong>
+                    </div>
+                    <div class="d-flex justify-space-between text-body-large">
+                        <span>Pagado</span>
+                        <span>{{ formatMoney(reservation.paid_amount) }}</span>
+                    </div>
+                    <v-divider class="my-2" />
+                    <div class="d-flex justify-space-between text-title-medium font-weight-bold">
+                        <span>Saldo pendiente</span>
+                        <span>{{ formatMoney(reservation.balance_due) }}</span>
+                    </div>
+                </v-card>
+
+                <template v-if="reservation.notes">
+                    <h3 class="text-title-medium font-weight-bold mt-4 mb-2">Notas</h3>
+                    <p class="text-body-large notes-text">{{ reservation.notes }}</p>
+                </template>
+
+                <div v-if="availableActions.length > 0" class="mt-6">
+                    <h3 class="text-title-medium font-weight-bold mb-3">¿Qué quieres hacer?</h3>
+                    <div class="d-flex flex-column flex-sm-row flex-wrap ga-2">
+                        <v-btn
+                            v-for="action in availableActions"
+                            :key="action.status"
+                            :color="action.color"
+                            :variant="action.variant"
+                            :prepend-icon="action.icon"
+                            size="large"
+                            @click="emit('transition', reservation, action.status)"
+                        >
+                            {{ action.label }}
+                        </v-btn>
+                    </div>
+                    <p v-if="reservation.allowed_transitions.includes('checked_out')" class="text-body-medium text-medium-emphasis mt-2">
+                        Al hacer check-out, la habitación pasará a «En limpieza».
+                    </p>
+                </div>
+            </v-card-text>
+
+            <v-card-actions class="px-6 pb-6 ga-2">
+                <v-btn variant="text" size="large" @click="emit('update:modelValue', false)">Cerrar</v-btn>
+                <v-spacer />
+                <v-btn
+                    v-if="reservation.is_editable"
+                    color="primary"
+                    variant="tonal"
+                    size="large"
+                    prepend-icon="mdi-pencil-outline"
+                    @click="emit('edit', reservation)"
+                >
+                    Editar
+                </v-btn>
+            </v-card-actions>
+        </v-card>
+    </v-dialog>
+</template>
+
+<style scoped>
+.notes-text {
+    white-space: pre-line;
+}
+</style>

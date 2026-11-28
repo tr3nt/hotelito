@@ -27,7 +27,13 @@ const navItems = computed(() => [
         active: page.url.startsWith('/app/rooms') || page.url.startsWith('/app/room-types'),
         soon: false,
     },
-    { title: 'Calendario / Reservas', icon: 'mdi-calendar-month-outline', soon: true },
+    {
+        title: 'Reservas',
+        icon: 'mdi-calendar-month-outline',
+        href: '/app/reservations',
+        active: page.url.startsWith('/app/reservations'),
+        soon: false,
+    },
     {
         title: 'Huéspedes',
         icon: 'mdi-account-group-outline',

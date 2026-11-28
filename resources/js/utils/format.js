@@ -46,3 +46,21 @@ export function formatDate(isoDate) {
         timeZone: 'America/Mexico_City',
     }).format(new Date(isoDate));
 }
+
+/**
+ * Formats an ISO timestamp as "DD/MM/AAAA HH:MM" in the hotel's time zone.
+ */
+export function formatDateTime(isoDate) {
+    if (!isoDate) {
+        return '';
+    }
+
+    const time = new Intl.DateTimeFormat('es-MX', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'America/Mexico_City',
+    }).format(new Date(isoDate));
+
+    return `${formatDate(isoDate)} ${time}`;
+}

@@ -78,6 +78,11 @@ class RoomController extends Controller
 
     public function destroy(Room $room): RedirectResponse
     {
+        if ($room->reservations()->exists()) {
+            return back(fallback: route('app.rooms.index'))
+                ->with('error', __('rooms.room_has_reservations', ['name' => $room->name]));
+        }
+
         $room->delete();
 
         return back(fallback: route('app.rooms.index'))

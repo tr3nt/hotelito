@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\GuestController;
+use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
 use App\Http\Controllers\App\RoomTypeController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
@@ -40,6 +41,14 @@ Route::prefix('app')
             ->only(['index', 'store', 'update', 'destroy']);
 
         Route::get('/guests/search', [GuestController::class, 'search'])->name('guests.search');
+        Route::get('/guests/{guest}/stays', [GuestController::class, 'stays'])->name('guests.stays');
         Route::resource('guests', GuestController::class)
             ->only(['index', 'store', 'update', 'destroy']);
+
+        Route::get('/reservations/available-rooms', [ReservationController::class, 'availableRooms'])
+            ->name('reservations.available-rooms');
+        Route::patch('/reservations/{reservation}/status', [ReservationController::class, 'updateStatus'])
+            ->name('reservations.status.update');
+        Route::resource('reservations', ReservationController::class)
+            ->only(['index', 'store', 'update']);
     });

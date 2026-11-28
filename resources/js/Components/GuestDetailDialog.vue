@@ -1,7 +1,9 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useDisplay } from 'vuetify';
-import { formatDate, whatsappUrl } from '../utils/format';
+import { formatDay } from '../utils/dates';
+import { formatDate, formatMoney, whatsappUrl } from '../utils/format';
+import { getJson } from '../utils/http';
 
 const props = defineProps({
     modelValue: { type: Boolean, required: true },
@@ -15,6 +17,43 @@ const { smAndUp } = useDisplay();
 const whatsapp = computed(() => whatsappUrl(props.guest?.phone));
 
 const location = computed(() => [props.guest?.city, props.guest?.country].filter(Boolean).join(', '));
+
+// Stays of the guest, loaded from the server every time the detail opens.
+const stays = ref([]);
+const staysLoading = ref(false);
+const staysFailed = ref(false);
+let staysRequest = 0;
+
+watch(
+    () => [props.modelValue, props.guest?.id],
+    async ([open, guestId]) => {
+        if (!open || !guestId) {
+            return;
+        }
+
+        const request = ++staysRequest;
+        stays.value = [];
+        staysFailed.value = false;
+        staysLoading.value = true;
+
+        try {
+            const data = await getJson(`/app/guests/${guestId}/stays`);
+
+            if (request === staysRequest) {
+                stays.value = data;
+            }
+        } catch {
+            if (request === staysRequest) {
+                staysFailed.value = true;
+            }
+        } finally {
+            if (request === staysRequest) {
+                staysLoading.value = false;
+            }
+        }
+    },
+    { immediate: true },
+);
 
 const identification = computed(() => {
     if (!props.guest?.document_type_label && !props.guest?.document_number) {
@@ -88,12 +127,33 @@ const identification = computed(() => {
                 <p v-else class="text-body-large text-medium-emphasis">Aún no hay notas para este huésped.</p>
 
                 <h3 class="text-title-medium font-weight-bold mt-6 mb-2">Historial de estancias</h3>
-                <v-card variant="tonal" color="secondary" class="pa-4 d-flex align-center ga-3">
+                <v-skeleton-loader v-if="staysLoading" type="list-item-two-line, list-item-two-line" />
+                <v-alert v-else-if="staysFailed" type="warning" variant="tonal">
+                    No pudimos cargar el historial. Cierra esta ventana y vuelve a abrirla.
+                </v-alert>
+                <v-card v-else-if="stays.length === 0" variant="tonal" color="secondary" class="pa-4 d-flex align-center ga-3">
                     <v-icon icon="mdi-history" size="32" />
-                    <p class="text-body-large">
-                        Aquí verás las visitas de este huésped en cuanto activemos las reservaciones.
-                    </p>
+                    <p class="text-body-large">Este huésped todavía no tiene estancias. Aquí aparecerán sus reservas.</p>
                 </v-card>
+                <v-list v-else lines="two" class="pa-0 stays-list" bg-color="transparent">
+                    <v-list-item v-for="stay in stays" :key="stay.id" class="px-0">
+                        <v-list-item-title class="font-weight-bold">
+                            {{ stay.code }} · Habitación {{ stay.room?.name }}
+                        </v-list-item-title>
+                        <v-list-item-subtitle>
+                            {{ formatDay(stay.check_in_date) }} → {{ formatDay(stay.check_out_date) }}
+                            · {{ stay.nights }} {{ stay.nights === 1 ? 'noche' : 'noches' }}
+                        </v-list-item-subtitle>
+                        <template #append>
+                            <div class="text-right">
+                                <v-chip :color="stay.status_color" variant="flat" size="small" class="font-weight-bold">
+                                    {{ stay.status_label }}
+                                </v-chip>
+                                <div class="text-body-medium font-weight-bold mt-1">{{ formatMoney(stay.total_amount) }}</div>
+                            </div>
+                        </template>
+                    </v-list-item>
+                </v-list>
             </v-card-text>
 
             <v-card-actions class="px-6 pb-6 ga-2">

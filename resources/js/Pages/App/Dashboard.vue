@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { Head, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import LinkBtn from '../../Components/LinkBtn.vue';
 
@@ -8,6 +8,8 @@ defineOptions({ layout: AppLayout });
 
 const props = defineProps({
     stats: { type: Object, required: true },
+    arrivals: { type: Array, required: true },
+    departures: { type: Array, required: true },
 });
 
 const page = usePage();
@@ -35,6 +37,20 @@ const guestsDetail = computed(() => {
     return props.stats.vip_guests === 1 ? '1 es VIP' : `${props.stats.vip_guests} son VIP`;
 });
 
+const checkInsDetail = computed(() => {
+    if (props.stats.check_ins_today === 0) {
+        return 'Hoy no llega nadie';
+    }
+
+    return props.stats.check_ins_today === 1 ? 'Llega 1 reserva hoy' : `Llegan ${props.stats.check_ins_today} reservas hoy`;
+});
+
+const occupancyDetail = computed(() => {
+    const rooms = props.stats.occupied_rooms;
+
+    return rooms === 1 ? '1 habitación ocupada esta noche' : `${rooms} habitaciones ocupadas esta noche`;
+});
+
 const kpis = computed(() => [
     {
         title: 'Habitaciones activas',
@@ -46,12 +62,14 @@ const kpis = computed(() => [
     {
         title: 'Check-ins hoy',
         value: String(props.stats.check_ins_today),
+        detail: checkInsDetail.value,
         icon: 'mdi-login',
         color: 'secondary',
     },
     {
         title: 'Ocupación del día',
         value: `${props.stats.occupancy_percent}%`,
+        detail: occupancyDetail.value,
         icon: 'mdi-chart-donut',
         color: 'accent',
     },
@@ -61,6 +79,23 @@ const kpis = computed(() => [
         detail: guestsDetail.value,
         icon: 'mdi-account-group-outline',
         color: 'info',
+    },
+]);
+
+const movements = computed(() => [
+    {
+        title: 'Llegadas de hoy',
+        icon: 'mdi-login',
+        color: 'secondary',
+        empty: 'No hay llegadas programadas para hoy.',
+        items: props.arrivals,
+    },
+    {
+        title: 'Salidas de hoy',
+        icon: 'mdi-logout',
+        color: 'primary',
+        empty: 'No hay salidas programadas para hoy.',
+        items: props.departures,
     },
 ]);
 </script>
@@ -93,12 +128,12 @@ const kpis = computed(() => [
             </v-col>
         </v-row>
 
-        <v-card class="mt-8 welcome-card" variant="flat" border>
+        <v-card v-if="stats.active_rooms === 0" class="mt-8 welcome-card" variant="flat" border>
             <v-card-text class="pa-6 pa-md-8 d-flex flex-column flex-md-row align-md-center ga-6">
                 <v-avatar color="primary" rounded="xl" size="72" class="flex-shrink-0">
                     <v-icon icon="mdi-flag-checkered" color="white" size="40" />
                 </v-avatar>
-                <div v-if="props.stats.active_rooms === 0">
+                <div>
                     <h2 class="text-headline-small font-weight-bold mb-2">Empecemos a preparar tu hotel</h2>
                     <p class="text-body-large text-medium-emphasis mb-4">
                         El siguiente paso es dar de alta tus habitaciones, con su nombre, capacidad y tarifa.
@@ -108,15 +143,46 @@ const kpis = computed(() => [
                         Agregar habitaciones
                     </LinkBtn>
                 </div>
-                <div v-else>
-                    <h2 class="text-headline-small font-weight-bold mb-2">Tus habitaciones ya están listas</h2>
-                    <p class="text-body-large text-medium-emphasis mb-4">
-                        Revisa su estado y cámbialo con un clic cuando termine la limpieza o el mantenimiento.
-                    </p>
-                    <LinkBtn href="/app/rooms" color="primary" variant="flat" size="large" prepend-icon="mdi-bed-double-outline">
-                        Ver habitaciones
+            </v-card-text>
+        </v-card>
+
+        <v-card v-else class="mt-8" variant="flat" border>
+            <v-card-item class="pa-6 pb-2">
+                <v-card-title class="text-headline-small font-weight-bold">Llegadas y salidas de hoy</v-card-title>
+                <template #append>
+                    <LinkBtn href="/app/reservations" variant="tonal" color="primary" prepend-icon="mdi-calendar-month-outline">
+                        Ver calendario
                     </LinkBtn>
-                </div>
+                </template>
+            </v-card-item>
+            <v-card-text class="px-6 pb-6">
+                <v-row>
+                    <v-col v-for="group in movements" :key="group.title" cols="12" md="6">
+                        <h3 class="text-title-medium font-weight-bold mb-2">
+                            <v-icon :icon="group.icon" :color="group.color" class="mr-1" />
+                            {{ group.title }} ({{ group.items.length }})
+                        </h3>
+                        <p v-if="group.items.length === 0" class="text-body-large text-medium-emphasis">
+                            {{ group.empty }}
+                        </p>
+                        <v-list v-else lines="two" class="pa-0" bg-color="transparent">
+                            <v-list-item
+                                v-for="reservation in group.items"
+                                :key="reservation.id"
+                                class="px-0"
+                                :title="reservation.guest?.full_name"
+                                :subtitle="`Habitación ${reservation.room?.name} · ${reservation.code}`"
+                                @click="router.visit('/app/reservations')"
+                            >
+                                <template #append>
+                                    <v-chip :color="reservation.status_color" variant="flat" size="small" class="font-weight-bold">
+                                        {{ reservation.status_label }}
+                                    </v-chip>
+                                </template>
+                            </v-list-item>
+                        </v-list>
+                    </v-col>
+                </v-row>
             </v-card-text>
         </v-card>
     </div>

@@ -18,4 +18,20 @@ return [
         'drivers_license' => 'Licencia de conducir',
         'other' => 'Otro',
     ],
+    'reservation_status' => [
+        'pending' => 'Pendiente',
+        'confirmed' => 'Confirmada',
+        'checked_in' => 'Hospedado',
+        'checked_out' => 'Finalizada',
+        'cancelled' => 'Cancelada',
+        'no_show' => 'No se presentó',
+    ],
+    'reservation_source' => [
+        'direct' => 'Directa / Mostrador',
+        'whatsapp' => 'WhatsApp',
+        'phone' => 'Teléfono',
+        'booking' => 'Booking.com',
+        'airbnb' => 'Airbnb',
+        'other' => 'Otro',
+    ],
 ];
