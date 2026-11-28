@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'default_deposit_percent',
     'cancellation_policy',
     'house_rules',
+    'ai_instructions',
     'currency',
     'plan',
     'subscription_ends_at',

@@ -54,6 +54,7 @@ class DatabaseSeeder extends Seeder
                 'subscription_ends_at' => CarbonImmutable::now('America/Mexico_City')->addDays(5)->toDateString(),
                 'default_deposit_percent' => 30,
                 'cancellation_policy' => "Cancelación gratuita hasta 3 días antes de la llegada.\nCon menos tiempo, el anticipo no es reembolsable.",
+                'ai_instructions' => "Aceptamos mascotas pequeñas con un costo extra de \$200 MXN por estancia.\nEl desayuno está incluido de 8:00 a 10:30 en el comedor de la planta baja.\nEstacionamiento gratuito, pero las calles del pueblo son angostas: se recomienda llegar en vehículo compacto.",
                 'house_rules' => "Se aceptan mascotas pequeñas con aviso previo.\nNo se permite fumar dentro de las habitaciones.\nHorario de silencio de 10 pm a 8 am.",
             ],
         );

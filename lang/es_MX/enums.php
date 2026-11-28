@@ -7,6 +7,15 @@ return [
         'receptionist' => 'Recepcionista',
         'housekeeping' => 'Limpieza / Camarista',
     ],
+    'ai_conversation_channel' => [
+        'simulator' => 'Simulador',
+        'whatsapp' => 'WhatsApp',
+    ],
+    'ai_conversation_status' => [
+        'active' => 'Activa',
+        'handed_off' => 'Transferida a humano',
+        'closed' => 'Cerrada',
+    ],
     'room_status' => [
         'available' => 'Disponible',
         'cleaning' => 'En limpieza',

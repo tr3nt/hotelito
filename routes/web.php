@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\HotelController as AdminHotelController;
+use App\Http\Controllers\App\AiReceptionistController;
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\GuestController;
 use App\Http\Controllers\App\HotelSettingsController;
@@ -97,6 +98,17 @@ Route::prefix('app')
             Route::delete('/payments/{payment}', [PaymentController::class, 'destroy'])
                 ->middleware('can:delete_payments')
                 ->name('payments.destroy');
+
+            // AI receptionist: front-desk work. Only owners edit the instructions the AI follows.
+            Route::prefix('ai-receptionist')->name('ai-receptionist.')->group(function () {
+                Route::get('/', [AiReceptionistController::class, 'index'])->name('index');
+                Route::post('/conversations', [AiReceptionistController::class, 'storeConversation'])->name('conversations.store');
+                Route::post('/conversations/{conversation}/messages', [AiReceptionistController::class, 'storeMessage'])->name('messages.store');
+                Route::patch('/conversations/{conversation}/close', [AiReceptionistController::class, 'close'])->name('conversations.close');
+                Route::put('/instructions', [AiReceptionistController::class, 'updateInstructions'])
+                    ->middleware('can:manage_settings')
+                    ->name('instructions.update');
+            });
 
             // Team: owners only.
             Route::middleware('can:manage_team')->prefix('team')->name('team.')->group(function () {
