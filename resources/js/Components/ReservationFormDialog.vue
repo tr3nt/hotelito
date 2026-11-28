@@ -45,7 +45,7 @@ let roomsRequest = 0;
 const roomItems = computed(() =>
     availableRooms.value.map((room) => ({
         title: `${room.name} · ${room.room_type_name}`,
-        subtitle: formatNightlyRate(room.base_price),
+        subtitle: `${formatNightlyRate(room.average_nightly_rate ?? room.base_price)}${room.has_seasonal_rates ? ` · ${room.applied_seasons.join(', ')}` : ''}`,
         value: room.id,
     })),
 );
@@ -79,8 +79,8 @@ async function refreshAvailableRooms() {
 
         if (!chosen) {
             form.room_id = null;
-        } else if (form.nightly_rate === '') {
-            form.nightly_rate = String(chosen.base_price);
+        } else {
+            followCalculatedRate(chosen);
         }
     } catch {
         if (request === roomsRequest) {
@@ -93,12 +93,44 @@ async function refreshAvailableRooms() {
     }
 }
 
-// Choosing a room suggests its base rate, which can still be edited.
+// The rate calculated for the stay (seasonal rates included) is suggested in the field. Typing a different
+// number is a manual price: only then the server prices every night at that rate.
+const lastCalculatedRate = ref('');
+
+function sameAmount(a, b) {
+    return Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
+}
+
+const isManualRate = computed(
+    () => form.nightly_rate !== '' && form.nightly_rate !== null && !sameAmount(form.nightly_rate, lastCalculatedRate.value),
+);
+
+// While editing, a stay whose room and dates did not change keeps the amounts it already has.
+const stayChanged = computed(
+    () => !isEditing.value
+        || form.room_id !== props.reservation.room_id
+        || form.check_in_date !== props.reservation.check_in_date
+        || form.check_out_date !== props.reservation.check_out_date,
+);
+
+function setCalculatedRate(room) {
+    lastCalculatedRate.value = String(room.average_nightly_rate);
+    form.nightly_rate = lastCalculatedRate.value;
+}
+
+// New dates or prices arrived: update the suggestion unless the receptionist already typed a price.
+function followCalculatedRate(room) {
+    if (!stayChanged.value || isManualRate.value) {
+        return;
+    }
+    setCalculatedRate(room);
+}
+
+// Choosing another room suggests its own calculated rate, which can still be edited.
 function onRoomChange(roomId) {
     const room = availableRooms.value.find((item) => item.id === roomId);
-
     if (room) {
-        form.nightly_rate = String(room.base_price);
+        setCalculatedRate(room);
     }
 }
 
@@ -179,14 +211,41 @@ onBeforeUnmount(() => clearTimeout(guestTimer));
 
 // Live amounts in MXN.
 const nights = computed(() => (isValidStay(form.check_in_date, form.check_out_date) ? diffDays(form.check_in_date, form.check_out_date) : 0));
-const nightlyRate = computed(() => {
-    if (form.nightly_rate !== '' && form.nightly_rate !== null) {
-        return Number(form.nightly_rate) || 0;
+const totalAmount = computed(() => {
+    if (isManualRate.value) {
+        return Math.round(nights.value * (Number(form.nightly_rate) || 0) * 100) / 100;
     }
-
-    return selectedRoom.value?.base_price ?? 0;
+    if (!stayChanged.value) {
+        return Number(props.reservation.total_amount);
+    }
+    return selectedRoom.value?.calculated_total ?? 0;
 });
-const totalAmount = computed(() => Math.round(nights.value * nightlyRate.value * 100) / 100);
+
+// Night-by-night summary of the calculated price, e.g. "2 noches × $1,282.50 (Temporada Navideña)".
+const priceSummary = computed(() => {
+    const groups = [];
+    for (const night of selectedRoom.value?.breakdown ?? []) {
+        const last = groups.at(-1);
+        if (last && last.rate === night.rate && last.season_name === night.season_name) {
+            last.nights += 1;
+        } else {
+            groups.push({ rate: night.rate, season_name: night.season_name, nights: 1 });
+        }
+    }
+    return groups.map(
+        (group) => `${group.nights} ${group.nights === 1 ? 'noche' : 'noches'} × ${formatMoney(group.rate)} (${group.season_name ?? 'tarifa base'})`,
+    );
+});
+
+const showSeasonNotice = computed(
+    () => Boolean(selectedRoom.value?.has_seasonal_rates) && !isManualRate.value && stayChanged.value,
+);
+
+// The server only gets a nightly rate when the receptionist typed their own; otherwise it prices the stay.
+form.transform((data) => ({
+    ...data,
+    nightly_rate: isManualRate.value ? data.nightly_rate : null,
+}));
 // While editing, the paid amount comes from the reservation's payments and cannot be typed here.
 const paidAmount = computed(() => (isEditing.value ? Number(props.reservation.paid_amount) : Number(form.paid_amount) || 0));
 const balanceDue = computed(() => Math.round((totalAmount.value - paidAmount.value) * 100) / 100);
@@ -217,7 +276,7 @@ watch(
             notes: reservation?.notes ?? '',
         });
         form.reset();
-
+        lastCalculatedRate.value = reservation ? String(reservation.nightly_rate) : '';
         selectedGuest.value = reservation?.guest ?? null;
         guestResults.value = reservation?.guest ? [reservation.guest] : [];
         guestSearch.value = reservation?.guest?.full_name ?? '';
@@ -380,7 +439,9 @@ function submit() {
                                 step="0.01"
                                 prefix="$"
                                 suffix="MXN"
-                                :hint="selectedRoom ? `Tarifa base: ${formatNightlyRate(selectedRoom.base_price)}` : 'Se llena al elegir la habitación'"
+                                :hint="selectedRoom
+                                    ? `${selectedRoom.has_seasonal_rates ? 'Promedio con tarifa de temporada. ' : ''}Tarifa base: ${formatNightlyRate(selectedRoom.base_price)}`
+                                    : 'Se llena al elegir la habitación'"
                                 persistent-hint
                                 :error-messages="form.errors.nightly_rate"
                             />
@@ -413,6 +474,24 @@ function submit() {
                             </v-col>
                         </template>
                     </v-row>
+                    <v-alert
+                        v-if="showSeasonNotice"
+                        type="info"
+                        variant="tonal"
+                        density="comfortable"
+                        icon="mdi-calendar-star"
+                        class="mt-3"
+                    >
+                        <strong>Incluye tarifa especial: {{ selectedRoom.applied_seasons.join(', ') }}</strong>
+                        <ul class="ps-4 mt-1">
+                            <li v-for="line in priceSummary" :key="line">{{ line }}</li>
+                        </ul>
+                        <div class="text-body-medium mt-1">Si quieres dar un precio especial, cambia la tarifa por noche.</div>
+                    </v-alert>
+                    <p v-else-if="isManualRate && selectedRoom" class="text-body-medium text-medium-emphasis mt-3">
+                        Precio ajustado a mano. La tarifa calculada era {{ formatNightlyRate(selectedRoom.average_nightly_rate) }}
+                        (total {{ formatMoney(selectedRoom.calculated_total) }}).
+                    </p>
                     <v-alert v-if="isEditing" type="info" variant="tonal" density="comfortable" class="mt-3">
                         Los pagos se registran desde el detalle de la reserva.
                         Pagado hasta ahora: {{ formatMoney(paidAmount) }}.

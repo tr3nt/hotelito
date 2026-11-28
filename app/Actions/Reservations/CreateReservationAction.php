@@ -12,6 +12,7 @@ use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Room;
+use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -21,6 +22,7 @@ class CreateReservationAction
     public function __construct(
         private CheckRoomAvailabilityAction $availability,
         private RecordPaymentAction $recordPayment,
+        private RoomPricingService $pricing,
     ) {}
 
     /**
@@ -28,6 +30,10 @@ class CreateReservationAction
      *
      * The room row is locked inside a transaction and availability is checked again, so two
      * concurrent requests can never book the same room for overlapping dates.
+     *
+     * The price comes from RoomPricingService (seasonal rates included, night by night): the total is the exact
+     * sum of the nights and `nightly_rate` their average. A `nightly_rate` in `$data` is a manual override
+     * from the front desk and prices every night at that rate.
      *
      * A deposit sent as `paid_amount` is recorded as a payment (`payment_method`, cash by default), so the cash
      * register balances from the first peso.
@@ -48,8 +54,14 @@ class CreateReservationAction
             $this->ensureRoomIsAvailable($room, $checkIn, $checkOut);
 
             $nights = (int) $checkIn->diffInDays($checkOut);
-            $nightlyRate = (float) ($data['nightly_rate'] ?? $room->roomType->base_price);
-            $totalAmount = round($nights * $nightlyRate, 2);
+            if (($data['nightly_rate'] ?? null) !== null) {
+                $nightlyRate = (float) $data['nightly_rate'];
+                $totalAmount = round($nights * $nightlyRate, 2);
+            } else {
+                $price = $this->pricing->calculate($room->roomType, $checkIn, $checkOut);
+                $nightlyRate = $price->averageNightlyRate;
+                $totalAmount = $price->totalAmount;
+            }
             $paidAmount = (float) ($data['paid_amount'] ?? 0);
 
             if ($paidAmount > $totalAmount) {

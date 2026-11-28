@@ -8,6 +8,7 @@ defineProps({
 const sections = [
     { value: 'rooms', title: 'Habitaciones', icon: 'mdi-bed-double-outline', href: '/app/rooms' },
     { value: 'room-types', title: 'Tipos de habitación', icon: 'mdi-shape-outline', href: '/app/room-types' },
+    { value: 'seasonal-rates', title: 'Temporadas', icon: 'mdi-calendar-star', href: '/app/seasonal-rates' },
 ];
 </script>
 

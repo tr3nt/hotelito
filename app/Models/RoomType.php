@@ -41,4 +41,12 @@ class RoomType extends Model
     {
         return $this->hasMany(Room::class);
     }
+
+    /**
+     * @return HasMany<SeasonalRate, $this>
+     */
+    public function seasonalRates(): HasMany
+    {
+        return $this->hasMany(SeasonalRate::class);
+    }
 }

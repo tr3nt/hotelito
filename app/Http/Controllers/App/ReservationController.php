@@ -23,6 +23,7 @@ use App\Http\Resources\RoomResource;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\User;
+use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -108,13 +109,20 @@ class ReservationController extends Controller
     /**
      * JSON list of the rooms that are free for the whole stay, with their base rate.
      */
-    public function availableRooms(AvailableRoomsRequest $request, CheckRoomAvailabilityAction $availability): AnonymousResourceCollection
+    public function availableRooms(AvailableRoomsRequest $request, CheckRoomAvailabilityAction $availability, RoomPricingService $pricing): AnonymousResourceCollection
     {
-        $rooms = $availability->availableRooms(
-            CarbonImmutable::createFromFormat('!Y-m-d', $request->string('check_in_date')->toString()),
-            CarbonImmutable::createFromFormat('!Y-m-d', $request->string('check_out_date')->toString()),
-            $request->integer('ignore_reservation_id') ?: null,
-        );
+        $checkIn = CarbonImmutable::createFromFormat('!Y-m-d', $request->string('check_in_date')->toString());
+        $checkOut = CarbonImmutable::createFromFormat('!Y-m-d', $request->string('check_out_date')->toString());
+
+        $rooms = $availability->availableRooms($checkIn, $checkOut, $request->integer('ignore_reservation_id') ?: null);
+
+        // One price per room type, calculated night by night with the seasonal rates.
+        $prices = [];
+
+        foreach ($rooms as $room) {
+            $prices[$room->room_type_id] ??= $pricing->calculate($room->roomType, $checkIn, $checkOut);
+            $room->setAttribute('stay_price', $prices[$room->room_type_id]);
+        }
 
         return AvailableRoomResource::collection($rooms);
     }

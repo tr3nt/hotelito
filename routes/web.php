@@ -13,6 +13,7 @@ use App\Http\Controllers\App\PaymentController;
 use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
 use App\Http\Controllers\App\RoomTypeController;
+use App\Http\Controllers\App\SeasonalRateController;
 use App\Http\Controllers\App\StaffController;
 use App\Http\Controllers\App\StaffPaymentController;
 use App\Http\Controllers\App\TeamController;
@@ -71,6 +72,15 @@ Route::prefix('app')
                     ->parameters(['room-types' => 'roomType']);
                 Route::resource('rooms', RoomController::class)
                     ->only(['store', 'update', 'destroy']);
+            });
+
+            // Seasonal rates: everyone at the front desk can look; only who manages rooms changes them.
+            Route::get('/seasonal-rates', [SeasonalRateController::class, 'index'])->name('seasonal-rates.index');
+            Route::middleware('can:manage_rooms')->prefix('seasonal-rates')->name('seasonal-rates.')->group(function () {
+                Route::post('/', [SeasonalRateController::class, 'store'])->name('store');
+                Route::put('/{seasonalRate}', [SeasonalRateController::class, 'update'])->name('update');
+                Route::patch('/{seasonalRate}/toggle-active', [SeasonalRateController::class, 'toggleActive'])->name('toggle-active');
+                Route::delete('/{seasonalRate}', [SeasonalRateController::class, 'destroy'])->name('destroy');
             });
 
             // Guests: everyone creates and edits; only managers and owners delete.

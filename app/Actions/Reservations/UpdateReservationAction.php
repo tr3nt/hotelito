@@ -7,16 +7,24 @@ namespace App\Actions\Reservations;
 use App\Models\Guest;
 use App\Models\Reservation;
 use App\Models\Room;
+use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class UpdateReservationAction
 {
-    public function __construct(private CheckRoomAvailabilityAction $availability) {}
+    public function __construct(
+        private CheckRoomAvailabilityAction $availability,
+        private RoomPricingService $pricing,
+    ) {}
 
     /**
      * Update a reservation, recalculating nights and total.
+     *
+     * Pricing: a `nightly_rate` in `$data` is a manual override (every night at that rate). Without it, a change of
+     * room or dates is priced again with RoomPricingService (seasonal rates included); if neither changed, the
+     * stored amounts stay as they were, so editing notes never reprices a reservation.
      *
      * Availability is checked again, ignoring the reservation itself, whenever the room or the dates change.
      * The paid amount is not edited here: it is the sum of the reservation's payments.
@@ -48,8 +56,19 @@ class UpdateReservationAction
             }
 
             $nights = (int) $checkIn->diffInDays($checkOut);
-            $nightlyRate = (float) ($data['nightly_rate'] ?? ($roomChanged ? $room->roomType->base_price : $current->nightly_rate));
-            $totalAmount = round($nights * $nightlyRate, 2);
+
+            if (($data['nightly_rate'] ?? null) !== null) {
+                $nightlyRate = (float) $data['nightly_rate'];
+                $totalAmount = round($nights * $nightlyRate, 2);
+            } elseif ($roomChanged || $datesChanged) {
+                $price = $this->pricing->calculate($room->roomType, $checkIn, $checkOut);
+                $nightlyRate = $price->averageNightlyRate;
+                $totalAmount = $price->totalAmount;
+            } else {
+                $nightlyRate = (float) $current->nightly_rate;
+                $totalAmount = (float) $current->total_amount;
+            }
+
             $current->fill([
                 ...$data,
                 'check_in_date' => $checkIn->toDateString(),

@@ -16,6 +16,10 @@ return [
         'handed_off' => 'Transferida a humano',
         'closed' => 'Cerrada',
     ],
+    'seasonal_rate_type' => [
+        'percentage' => 'Porcentaje sobre tarifa base',
+        'fixed_price' => 'Precio fijo por noche (MXN)',
+    ],
     'room_status' => [
         'available' => 'Limpia / Lista',
         'cleaning' => 'En limpieza',

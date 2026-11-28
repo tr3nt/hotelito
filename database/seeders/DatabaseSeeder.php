@@ -14,6 +14,7 @@ use App\Enums\PaymentType;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
+use App\Enums\SeasonalRateType;
 use App\Enums\StaffPaymentType;
 use App\Enums\SubscriptionPlan;
 use App\Enums\UserRole;
@@ -23,6 +24,7 @@ use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Models\SeasonalRate;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -89,6 +91,8 @@ class DatabaseSeeder extends Seeder
 
         $this->seedPosadaRooms($posada);
         $this->seedCasaRooms($casa);
+        $this->seedSeasonalRates($posada, 'Suite Los Arcos', 35, 2950);
+        $this->seedSeasonalRates($casa, 'Master Suite Bugambilia', 40, 5500);
 
         $this->seedPosadaGuests($posada);
         $this->seedCasaGuests($casa);
@@ -627,6 +631,39 @@ class DatabaseSeeder extends Seeder
         }
 
         User::factory()->superadmin()->create(['name' => $name, 'email' => $email]);
+    }
+
+    /**
+     * Two seasons per hotel: a Christmas percentage for the whole hotel and a fixed New Year price for the
+     * suite, which wins over the percentage on those nights. Dates follow the calendar so they are always upcoming.
+     */
+    private function seedSeasonalRates(Hotel $hotel, string $suiteName, int $christmasPercent, int $newYearPrice): void
+    {
+        if (SeasonalRate::query()->where('hotel_id', $hotel->id)->exists()) {
+            return;
+        }
+
+        $today = CarbonImmutable::now($hotel->fresh()->timezone);
+        $year = $today->month === 1 && $today->day <= 6 ? $today->year - 1 : $today->year;
+        $suite = RoomType::query()->where('hotel_id', $hotel->id)->where('name', $suiteName)->firstOrFail();
+
+        $rates = [
+            [null, 'Puente Guadalupe-Reyes / Navidad', "{$year}-12-12", ($year + 1).'-01-06', SeasonalRateType::Percentage, $christmasPercent],
+            [$suite->id, 'Año Nuevo', "{$year}-12-30", ($year + 1).'-01-01', SeasonalRateType::FixedPrice, $newYearPrice],
+        ];
+
+        foreach ($rates as [$roomTypeId, $name, $start, $end, $type, $value]) {
+            $rate = new SeasonalRate([
+                'room_type_id' => $roomTypeId,
+                'name' => $name,
+                'start_date' => $start,
+                'end_date' => $end,
+                'type' => $type,
+                'value' => $value,
+            ]);
+            $rate->hotel_id = $hotel->id;
+            $rate->save();
+        }
     }
 
     private function createUser(Hotel $hotel, string $name, string $email, UserRole $role): void

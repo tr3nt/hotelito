@@ -12,6 +12,7 @@ use App\Models\AiConversation;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Room;
+use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -41,6 +42,7 @@ class AiTools
     public function __construct(
         private CheckRoomAvailabilityAction $availability,
         private CreateReservationAction $createReservation,
+        private RoomPricingService $pricing,
     ) {}
 
     /**
@@ -152,21 +154,31 @@ class AiTools
         [$checkIn, $checkOut] = $this->stay($hotel, $data);
         $nights = (int) $checkIn->diffInDays($checkOut);
 
+        // The exact price of the stay, with seasonal rates, once per room type.
+        $prices = [];
+
         $options = $this->availability->availableRooms($checkIn, $checkOut)
             ->filter(fn (Room $room): bool => (int) $room->hotel_id === (int) $hotel->id)
             ->filter(fn (Room $room): bool => $room->roomType->is_active && $room->roomType->max_guests >= (int) $data['guests_count'])
             ->take(self::MAX_OPTIONS)
-            ->map(fn (Room $room): array => [
-                'room_id' => $room->id,
-                'room_name' => $room->name,
-                'room_type' => $room->roomType->name,
-                'description' => $room->roomType->description,
-                'max_guests' => $room->roomType->max_guests,
-                'nights' => $nights,
-                'nightly_rate' => (float) $room->roomType->base_price,
-                'total' => round($nights * (float) $room->roomType->base_price, 2),
-                'total_formatted' => $this->money($hotel, $nights * (float) $room->roomType->base_price),
-            ])
+            ->map(function (Room $room) use (&$prices, $hotel, $checkIn, $checkOut, $nights): array {
+                $price = $prices[$room->room_type_id] ??= $this->pricing->calculate($room->roomType, $checkIn, $checkOut);
+
+                return [
+                    'room_id' => $room->id,
+                    'room_name' => $room->name,
+                    'room_type' => $room->roomType->name,
+                    'description' => $room->roomType->description,
+                    'max_guests' => $room->roomType->max_guests,
+                    'nights' => $nights,
+                    'base_nightly_rate' => $price->baseRate,
+                    'average_nightly_rate' => $price->averageNightlyRate,
+                    'total' => $price->totalAmount,
+                    'total_formatted' => $this->money($hotel, $price->totalAmount),
+                    'has_seasonal_rates' => $price->hasSeasonalRates,
+                    'applied_seasons' => $price->appliedSeasons,
+                ];
+            })
             ->values()
             ->all();
 
@@ -238,6 +250,7 @@ class AiTools
 
         $total = (float) $reservation->total_amount;
         $balance = $total - (float) $reservation->paid_amount;
+        $price = $this->pricing->calculate($room->roomType, $checkIn, $checkOut);
 
         return [
             'ok' => true,
@@ -251,6 +264,8 @@ class AiTools
             'currency' => $hotel->currency,
             'total' => $total,
             'total_formatted' => $this->money($hotel, $total),
+            'has_seasonal_rates' => $price->hasSeasonalRates,
+            'applied_seasons' => $price->appliedSeasons,
             'balance' => $balance,
             'balance_formatted' => $this->money($hotel, $balance),
             'message' => __('ai.tool.reservation_pending'),

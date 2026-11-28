@@ -51,6 +51,11 @@ class RoomTypeController extends Controller
                 ->with('error', __('rooms.room_type_has_rooms', ['name' => $roomType->name]));
         }
 
+        if ($roomType->seasonalRates()->exists()) {
+            return back(fallback: route('app.room-types.index'))
+                ->with('error', __('seasonal-rates.room_type_has_seasonal_rates', ['name' => $roomType->name]));
+        }
+
         $roomType->delete();
 
         return back(fallback: route('app.room-types.index'))
