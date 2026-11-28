@@ -93,6 +93,12 @@ async function submit() {
                                     @click:append-inner="showPassword = !showPassword"
                                 />
 
+                                <div class="d-flex justify-end mt-n2 mb-3">
+                                    <Link href="/forgot-password" class="forgot-link text-secondary font-weight-bold">
+                                        ¿Olvidaste tu contraseña?
+                                    </Link>
+                                </div>
+
                                 <v-checkbox
                                     v-model="form.remember"
                                     label="Recordar sesión"
@@ -148,11 +154,13 @@ async function submit() {
     );
 }
 
-.back-link {
+.back-link,
+.forgot-link {
     text-decoration: none;
 }
 
-.back-link:hover {
+.back-link:hover,
+.forgot-link:hover {
     text-decoration: underline;
 }
 </style>

@@ -12,6 +12,7 @@ use App\Http\Controllers\App\GuestController;
 use App\Http\Controllers\App\HotelSettingsController;
 use App\Http\Controllers\App\HousekeepingController;
 use App\Http\Controllers\App\PaymentController;
+use App\Http\Controllers\App\ReservationChargeController;
 use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
 use App\Http\Controllers\App\RoomTypeController;
@@ -20,6 +21,8 @@ use App\Http\Controllers\App\StaffController;
 use App\Http\Controllers\App\StaffPaymentController;
 use App\Http\Controllers\App\TeamController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Middleware\EnsureUserHasActiveHotel;
 use App\Http\Middleware\EnsureUserIsSuperadmin;
 use App\Models\User;
@@ -33,6 +36,16 @@ Route::inertia('/', 'Landing')->name('landing');
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
+
+    // Password recovery by email.
+    Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])
+        ->middleware('throttle:6,1')
+        ->name('password.email');
+    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])
+        ->middleware('throttle:6,1')
+        ->name('password.store');
 });
 
 Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
@@ -101,6 +114,13 @@ Route::prefix('app')
                 ->name('reservations.status.update');
             Route::resource('reservations', ReservationController::class)
                 ->only(['index', 'store', 'update']);
+
+            // Consumptions and extras charged to the room: the front desk adds them, only who can delete payments removes them.
+            Route::post('/reservations/{reservation}/charges', [ReservationChargeController::class, 'store'])
+                ->name('reservations.charges.store');
+            Route::delete('/reservations/{reservation}/charges/{charge}', [ReservationChargeController::class, 'destroy'])
+                ->middleware('can:delete_payments')
+                ->name('reservations.charges.destroy');
 
             // Payments: everyone records payments and sees the cash register. Refunds are checked in
             // StorePaymentRequest; deleting a payment needs its own permission.

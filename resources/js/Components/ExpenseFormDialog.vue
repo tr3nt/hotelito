@@ -103,7 +103,7 @@ function submit() {
                         class="mb-2"
                     >
                         <template #item="{ props: itemProps, item }">
-                            <v-list-item v-bind="itemProps" :prepend-icon="item.raw.icon" />
+                            <v-list-item v-bind="itemProps" :prepend-icon="item.icon" />
                         </template>
                     </v-select>
                     <v-row>
@@ -139,7 +139,7 @@ function submit() {
                                 :error-messages="form.errors.method"
                             >
                                 <template #item="{ props: itemProps, item }">
-                                    <v-list-item v-bind="itemProps" :prepend-icon="item.raw.icon" />
+                                    <v-list-item v-bind="itemProps" :prepend-icon="item.icon" />
                                 </template>
                             </v-select>
                         </v-col>

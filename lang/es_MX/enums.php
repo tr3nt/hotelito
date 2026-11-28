@@ -29,6 +29,15 @@ return [
         'taxes_permits' => 'Impuestos y permisos',
         'other' => 'Otros gastos',
     ],
+    'charge_category' => [
+        'room_service' => 'Servicio a la habitación / Restaurante',
+        'bar' => 'Bar / Minibar',
+        'laundry' => 'Lavandería',
+        'spa' => 'Spa / Amenidades',
+        'late_checkout' => 'Late check-out / Early check-in',
+        'extra_guest' => 'Persona o cama extra',
+        'other' => 'Otros cargos',
+    ],
     'room_status' => [
         'available' => 'Limpia / Lista',
         'cleaning' => 'En limpieza',

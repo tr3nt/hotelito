@@ -18,8 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A stay of a guest in a room. `hotel_id`, `code`, `nights`, `total_amount` and the check-in/out
- * timestamps are not fillable: the reservation actions calculate and set them.
+ * A stay of a guest in a room. `hotel_id`, `code`, `nights`, `lodging_amount`, `extras_amount`, `total_amount`
+ * and the check-in/out timestamps are not fillable: the reservation actions calculate and set them.
+ * `total_amount` is the lodging plus the extras charged to the room (see RecalculateReservationTotalsAction).
  * `paid_amount` is a cached sum of the reservation's payments; only RecalculateReservationPaidAmountAction changes it.
  */
 #[Fillable([
@@ -48,6 +49,8 @@ class Reservation extends Model
         'adults' => 2,
         'children' => 0,
         'paid_amount' => 0,
+        'lodging_amount' => 0,
+        'extras_amount' => 0,
         'status' => 'confirmed',
         'source' => 'direct',
     ];
@@ -66,6 +69,8 @@ class Reservation extends Model
             'adults' => 'integer',
             'children' => 'integer',
             'nightly_rate' => 'decimal:2',
+            'lodging_amount' => 'decimal:2',
+            'extras_amount' => 'decimal:2',
             'total_amount' => 'decimal:2',
             'paid_amount' => 'decimal:2',
             'status' => ReservationStatus::class,
@@ -91,6 +96,14 @@ class Reservation extends Model
     public function guest(): BelongsTo
     {
         return $this->belongsTo(Guest::class)->withTrashed();
+    }
+
+    /**
+     * @return HasMany<ReservationCharge, $this>
+     */
+    public function charges(): HasMany
+    {
+        return $this->hasMany(ReservationCharge::class);
     }
 
     /**

@@ -7,7 +7,9 @@ import LinkBtn from '../../../Components/LinkBtn.vue';
 import ReservationCalendar from '../../../Components/ReservationCalendar.vue';
 import ReservationDetailDialog from '../../../Components/ReservationDetailDialog.vue';
 import PaymentFormDialog from '../../../Components/PaymentFormDialog.vue';
+import ReservationChargeFormDialog from '../../../Components/ReservationChargeFormDialog.vue';
 import ReservationFormDialog from '../../../Components/ReservationFormDialog.vue';
+import ReservationStatementDialog from '../../../Components/ReservationStatementDialog.vue';
 import { addDays, formatDay } from '../../../utils/dates';
 import { formatMoney } from '../../../utils/format';
 import { usePermissions } from '../../../utils/permissions';
@@ -25,7 +27,9 @@ const props = defineProps({
     pagination: { type: Object, required: true },
     statuses: { type: Array, required: true },
     sources: { type: Array, required: true },
-    paymentMethods: { type: Array, required: true },
+        paymentMethods: { type: Array, required: true },
+    chargeCategories: { type: Array, required: true },
+    hotelContact: { type: Object, required: true },
     paymentTypes: { type: Array, required: true },
     filters: { type: Object, required: true },
 });
@@ -251,6 +255,30 @@ function confirmDeletePayment() {
         onFinish: () => {
             deletingPaymentBusy.value = false;
             deletePaymentOpen.value = false;
+        },
+    });
+}
+
+// Consumptions and extras charged to the room, and the printable statement of account.
+const chargeFormOpen = ref(false);
+const deleteChargeOpen = ref(false);
+const deletingCharge = ref(null);
+const deletingChargeBusy = ref(false);
+const statementOpen = ref(false);
+
+function askDeleteCharge(charge) {
+    deletingCharge.value = charge;
+    deleteChargeOpen.value = true;
+}
+
+function confirmDeleteCharge() {
+    deletingChargeBusy.value = true;
+
+    router.delete(`/app/reservations/${detailReservation.value.id}/charges/${deletingCharge.value.id}`, {
+        preserveScroll: true,
+        onFinish: () => {
+            deletingChargeBusy.value = false;
+            deleteChargeOpen.value = false;
         },
     });
 }
@@ -515,8 +543,21 @@ const quickActions = {
             :reservation="detailReservation"
             @edit="openEdit"
             @transition="askTransition"
-            @register-payment="openPaymentForm"
+                        @register-payment="openPaymentForm"
             @delete-payment="askDeletePayment"
+            @add-charge="chargeFormOpen = true"
+            @delete-charge="askDeleteCharge"
+            @show-statement="statementOpen = true"
+        />
+        <ReservationChargeFormDialog v-model="chargeFormOpen" :reservation="detailReservation" :categories="chargeCategories" />
+        <ReservationStatementDialog v-model="statementOpen" :reservation="detailReservation" :hotel="hotelContact" />
+        <ConfirmDialog
+            v-model="deleteChargeOpen"
+            title="¿Quitar este cargo?"
+            :message="`Vas a quitar «${deletingCharge?.description ?? ''}» por ${formatMoney(deletingCharge?.total_amount ?? 0)}. El total y el saldo de la reserva se recalcularán. Úsalo solo si se capturó por error.`"
+            confirm-text="Quitar cargo"
+            :loading="deletingChargeBusy"
+            @confirm="confirmDeleteCharge"
         />
         <PaymentFormDialog
             v-model="paymentFormOpen"

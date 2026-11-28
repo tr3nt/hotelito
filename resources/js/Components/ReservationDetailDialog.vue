@@ -12,7 +12,7 @@ const props = defineProps({
     reservation: { type: Object, default: null },
 });
 
-const emit = defineEmits(['update:modelValue', 'edit', 'transition', 'register-payment', 'delete-payment']);
+const emit = defineEmits(['update:modelValue', 'edit', 'transition', 'register-payment', 'delete-payment', 'add-charge', 'delete-charge', 'show-statement']);
 
 const { smAndUp } = useDisplay();
 const can = usePermissions();
@@ -120,14 +120,31 @@ const confirmationUrl = computed(() => {
                     />
                 </v-list>
 
-                <h3 class="text-title-medium font-weight-bold mt-4 mb-2">Desglose en MXN</h3>
+                                <div class="d-flex flex-wrap align-center justify-space-between ga-2 mt-4 mb-2">
+                    <h3 class="text-title-medium font-weight-bold">Desglose en MXN</h3>
+                    <v-btn
+                        variant="tonal"
+                        color="secondary"
+                        prepend-icon="mdi-printer-outline"
+                        @click="emit('show-statement', reservation)"
+                    >
+                        Ver cuenta / Imprimir
+                    </v-btn>
+                </div>
                 <v-card variant="tonal" color="secondary" class="pa-4">
                     <div class="d-flex justify-space-between text-body-large">
-                        <span>Tarifa</span>
-                        <span>{{ formatNightlyRate(reservation.nightly_rate) }}</span>
+                        <span>Hospedaje ({{ reservation.nights }} {{ reservation.nights === 1 ? 'noche' : 'noches' }})</span>
+                        <span>{{ formatMoney(reservation.lodging_amount) }}</span>
                     </div>
-                    <div class="d-flex justify-space-between text-body-large">
-                        <span>Total ({{ reservation.nights }} {{ reservation.nights === 1 ? 'noche' : 'noches' }})</span>
+                    <div class="text-body-medium text-medium-emphasis">
+                        Tarifa promedio {{ formatNightlyRate(reservation.nightly_rate) }}
+                    </div>
+                    <div class="d-flex justify-space-between text-body-large mt-1">
+                        <span>Consumos y extras</span>
+                        <span>{{ formatMoney(reservation.extras_amount) }}</span>
+                    </div>
+                    <div class="d-flex justify-space-between text-body-large font-weight-bold mt-1">
+                        <span>Total general</span>
                         <strong>{{ formatMoney(reservation.total_amount) }}</strong>
                     </div>
                     <div class="d-flex justify-space-between text-body-large">
@@ -141,6 +158,50 @@ const confirmationUrl = computed(() => {
                     </div>
                 </v-card>
 
+                                <div class="d-flex flex-wrap align-center justify-space-between ga-2 mt-6 mb-2">
+                    <h3 class="text-title-medium font-weight-bold">Consumos y cargos extra</h3>
+                    <v-btn
+                        v-if="reservation.is_editable"
+                        color="primary"
+                        variant="tonal"
+                        prepend-icon="mdi-plus"
+                        @click="emit('add-charge', reservation)"
+                    >
+                        Agregar cargo
+                    </v-btn>
+                </div>
+                <p v-if="!reservation.charges || reservation.charges.length === 0" class="text-body-large text-medium-emphasis">
+                    Todavía no hay consumos cargados a la habitación.
+                </p>
+                <v-list v-else lines="two" class="pa-0" bg-color="transparent">
+                    <v-list-item v-for="charge in reservation.charges" :key="charge.id" class="px-0">
+                        <template #prepend>
+                            <v-avatar :color="charge.category_color === 'grey' ? 'grey-darken-2' : charge.category_color" size="40">
+                                <v-icon :icon="charge.category_icon" color="white" />
+                            </v-avatar>
+                        </template>
+                        <v-list-item-title class="text-wrap font-weight-bold">{{ charge.description }}</v-list-item-title>
+                        <v-list-item-subtitle class="text-wrap">
+                            {{ formatDateTime(charge.charged_at) }} · {{ charge.category_label }} ·
+                            {{ charge.quantity }} × {{ formatMoney(charge.unit_price) }}
+                            <template v-if="charge.user"> · {{ charge.user.name }}</template>
+                        </v-list-item-subtitle>
+                        <template #append>
+                            <div class="d-flex align-center ga-1">
+                                <strong>{{ formatMoney(charge.total_amount) }}</strong>
+                                <v-btn
+                                    v-if="can.delete_payments"
+                                    icon="mdi-trash-can-outline"
+                                    size="small"
+                                    variant="text"
+                                    color="medium-emphasis"
+                                    :aria-label="`Eliminar el cargo ${charge.description}`"
+                                    @click="emit('delete-charge', charge)"
+                                />
+                            </div>
+                        </template>
+                    </v-list-item>
+                </v-list>
                 <div class="d-flex flex-wrap align-center justify-space-between ga-2 mt-6 mb-2">
                     <h3 class="text-title-medium font-weight-bold">Pagos y devoluciones</h3>
                     <v-btn

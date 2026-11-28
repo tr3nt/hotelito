@@ -179,9 +179,7 @@ function submitFault() {
         <v-row v-else>
             <v-col v-for="room in visibleRooms" :key="room.id" cols="12" sm="6" xl="4">
                 <v-card
-                    :style="{ borderInlineStart: `10px solid rgb(var(--v-theme-${statusInfo[room.status].color}))` }"
                     class="room-card h-100 d-flex flex-column"
-                    :class="{ 'room-card--priority': room.has_arrival_today && room.status === 'cleaning' }"
                     :aria-label="`Habitación ${room.name}, ${statusInfo[room.status].label}`"
                 >
                     <v-card-text class="pa-5 pb-3">
@@ -350,14 +348,11 @@ function submitFault() {
     min-height: 100px;
 }
 
-.summary-card:focus-visible,
-.summary-card:hover {
+/* Only a keyboard focus ring, for accessibility: no colored glow on hover. */
+.summary-card:focus-visible {
     box-shadow: 0 0 0 3px rgba(var(--v-theme-secondary), 0.35);
 }
 
-.room-card--priority {
-    box-shadow: 0 0 0 3px rgb(var(--v-theme-error));
-}
 
 .min-width-0 {
     min-width: 0;

@@ -6,7 +6,9 @@ namespace Database\Seeders;
 
 use App\Actions\Payments\RecordPaymentAction;
 use App\Actions\Reservations\CreateReservationAction;
+use App\Actions\Reservations\RecordReservationChargeAction;
 use App\Actions\Staff\RecordStaffPaymentAction;
+use App\Enums\ChargeCategory;
 use App\Enums\DocumentType;
 use App\Enums\ExpenseCategory;
 use App\Enums\PayFrequency;
@@ -101,6 +103,7 @@ class DatabaseSeeder extends Seeder
 
         $this->seedPosadaReservations($posada);
         $this->seedCasaReservations($casa);
+        $this->seedPosadaCharges($posada);
 
         $this->seedPosadaStaff($posada);
         $this->seedCasaStaff($casa);
@@ -635,6 +638,42 @@ class DatabaseSeeder extends Seeder
         }
 
         User::factory()->superadmin()->create(['name' => $name, 'email' => $email]);
+    }
+
+    /**
+     * Room service and bar charges on the folio of the guest staying in room 103, so the account
+     * shows lodging and extras separately right away. Each one is `[hours ago, category, quantity, unit price, description]`.
+     */
+    private function seedPosadaCharges(Hotel $hotel): void
+    {
+        $reservation = Reservation::query()
+            ->where('hotel_id', $hotel->id)
+            ->where('status', ReservationStatus::CheckedIn)
+            ->whereHas('room', fn ($rooms) => $rooms->where('name', '103'))
+            ->first();
+
+        if ($reservation === null || $reservation->charges()->exists()) {
+            return;
+        }
+
+        $owner = User::query()->where('hotel_id', $hotel->id)->where('role', UserRole::Owner)->firstOrFail();
+        $recordCharge = app(RecordReservationChargeAction::class);
+
+        $charges = [
+            [26, ChargeCategory::RoomService, 1, 280.00, '2 chilaquiles y 2 cafés'],
+            [14, ChargeCategory::Bar, 1, 520.00, 'Botella de vino tinto'],
+            [3, ChargeCategory::Bar, 3, 65.00, 'Cerveza artesanal'],
+        ];
+
+        foreach ($charges as [$hoursAgo, $category, $quantity, $unitPrice, $description]) {
+            $recordCharge->handle($reservation, $owner, [
+                'category' => $category,
+                'description' => $description,
+                'quantity' => $quantity,
+                'unit_price' => $unitPrice,
+                'charged_at' => now()->subHours($hoursAgo),
+            ]);
+        }
     }
 
     /**

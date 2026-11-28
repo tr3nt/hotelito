@@ -8,6 +8,7 @@ use App\Actions\Reservations\CheckRoomAvailabilityAction;
 use App\Actions\Reservations\CreateReservationAction;
 use App\Actions\Reservations\TransitionReservationStatusAction;
 use App\Actions\Reservations\UpdateReservationAction;
+use App\Enums\ChargeCategory;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Enums\ReservationSource;
@@ -45,7 +46,8 @@ class ReservationController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $today = $user->hotel->today();
+        $hotel = $user->hotel;
+        $today = $hotel->today();
 
         $start = $this->calendarStart($request, $today);
         $end = $start->addDays(self::CALENDAR_DAYS);
@@ -60,14 +62,14 @@ class ReservationController extends Controller
             ->get();
 
         $calendarReservations = Reservation::query()
-            ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst()])
+            ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst(), 'charges' => $this->latestChargesFirst()])
             ->whereIn('status', ReservationStatus::calendarStatuses())
             ->overlapping($start, $end)
             ->orderBy('check_in_date')
             ->get();
 
         $reservations = Reservation::query()
-            ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst()])
+            ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst(), 'charges' => $this->latestChargesFirst()])
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
             ->when($search !== '', fn (Builder $query) => $this->applySearch($query, $search))
             ->orderByDesc('check_in_date')
@@ -77,6 +79,16 @@ class ReservationController extends Controller
 
         return Inertia::render('App/Reservations/Index', [
             'today' => $today->toDateString(),
+            // Letterhead of the printable statement of account.
+            'hotelContact' => [
+                'name' => $hotel->name,
+                'address' => $hotel->address,
+                'city' => $hotel->city,
+                'state' => $hotel->state,
+                'phone' => $hotel->phone,
+                'whatsapp' => $hotel->whatsapp,
+                'email' => $hotel->email,
+            ],
             'calendar' => [
                 'start_date' => $start->toDateString(),
                 'end_date' => $end->toDateString(),
@@ -97,6 +109,7 @@ class ReservationController extends Controller
             'statuses' => ReservationStatus::options(),
             'sources' => ReservationSource::options(),
             'paymentMethods' => PaymentMethod::options(),
+            'chargeCategories' => ChargeCategory::options(),
             'paymentTypes' => PaymentType::options(),
             'filters' => [
                 'view' => $request->query('view') === 'list' ? 'list' : 'calendar',
@@ -172,6 +185,11 @@ class ReservationController extends Controller
     private function latestPaymentsFirst(): Closure
     {
         return fn ($payments) => $payments->with('user')->orderByDesc('paid_at')->orderByDesc('id');
+    }
+
+    private function latestChargesFirst(): Closure
+    {
+        return fn ($charges) => $charges->with('user')->orderByDesc('charged_at')->orderByDesc('id');
     }
 
     /**

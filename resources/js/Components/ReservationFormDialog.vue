@@ -211,14 +211,16 @@ onBeforeUnmount(() => clearTimeout(guestTimer));
 
 // Live amounts in MXN.
 const nights = computed(() => (isValidStay(form.check_in_date, form.check_out_date) ? diffDays(form.check_in_date, form.check_out_date) : 0));
+// Consumptions already charged to the room stay on top of the lodging when editing.
+const extrasAmount = computed(() => (isEditing.value ? Number(props.reservation.extras_amount ?? 0) : 0));
 const totalAmount = computed(() => {
     if (isManualRate.value) {
-        return Math.round(nights.value * (Number(form.nightly_rate) || 0) * 100) / 100;
+        return Math.round((nights.value * (Number(form.nightly_rate) || 0) + extrasAmount.value) * 100) / 100;
     }
     if (!stayChanged.value) {
         return Number(props.reservation.total_amount);
     }
-    return selectedRoom.value?.calculated_total ?? 0;
+    return Math.round(((selectedRoom.value?.calculated_total ?? 0) + extrasAmount.value) * 100) / 100;
 });
 
 // Night-by-night summary of the calculated price, e.g. "2 noches × $1,282.50 (Temporada Navideña)".
@@ -501,6 +503,10 @@ function submit() {
                         <div class="d-flex justify-space-between text-body-large">
                             <span>Noches</span>
                             <strong>{{ nights }}</strong>
+                        </div>
+                        <div v-if="extrasAmount > 0" class="d-flex justify-space-between text-body-large">
+                            <span>Consumos y extras</span>
+                            <strong>{{ formatMoney(extrasAmount) }}</strong>
                         </div>
                         <div class="d-flex justify-space-between text-body-large">
                             <span>Total</span>

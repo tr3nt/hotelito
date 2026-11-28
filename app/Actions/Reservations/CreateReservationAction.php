@@ -23,10 +23,11 @@ class CreateReservationAction
         private CheckRoomAvailabilityAction $availability,
         private RecordPaymentAction $recordPayment,
         private RoomPricingService $pricing,
+        private RecalculateReservationTotalsAction $recalculateTotals,
     ) {}
 
     /**
-     * Create a reservation, calculating nights, total and the hotel's next code.
+     * Create a reservation, calculating nights, lodging cost, total and the hotel's next code.
      *
      * The room row is locked inside a transaction and availability is checked again, so two
      * concurrent requests can never book the same room for overlapping dates.
@@ -56,15 +57,15 @@ class CreateReservationAction
             $nights = (int) $checkIn->diffInDays($checkOut);
             if (($data['nightly_rate'] ?? null) !== null) {
                 $nightlyRate = (float) $data['nightly_rate'];
-                $totalAmount = round($nights * $nightlyRate, 2);
+                $lodgingAmount = round($nights * $nightlyRate, 2);
             } else {
                 $price = $this->pricing->calculate($room->roomType, $checkIn, $checkOut);
                 $nightlyRate = $price->averageNightlyRate;
-                $totalAmount = $price->totalAmount;
+                $lodgingAmount = $price->totalAmount;
             }
             $paidAmount = (float) ($data['paid_amount'] ?? 0);
 
-            if ($paidAmount > $totalAmount) {
+            if ($paidAmount > $lodgingAmount) {
                 throw ValidationException::withMessages(['paid_amount' => __('reservations.paid_exceeds_total')]);
             }
 
@@ -81,9 +82,13 @@ class CreateReservationAction
             $reservation->hotel_id = $room->hotel_id;
             $reservation->code = $this->nextCode($room->hotel_id);
             $reservation->nights = $nights;
-            $reservation->total_amount = $totalAmount;
+            $reservation->lodging_amount = $lodgingAmount;
+            // Starts as the lodging alone (the column has no default); the recalculation below keeps it consistent.
+            $reservation->total_amount = $lodgingAmount;
             $reservation->paid_amount = 0;
             $reservation->save();
+            // A new reservation has no extras yet: this sets `extras_amount` to 0 and `total_amount` to the lodging.
+            $this->recalculateTotals->handle($reservation);
 
             if ($paidAmount > 0) {
                 $this->recordPayment->handle($reservation, [

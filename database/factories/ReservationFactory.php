@@ -43,6 +43,8 @@ class ReservationFactory extends Factory
             'adults' => 2,
             'children' => 0,
             'nightly_rate' => $nightlyRate,
+            'lodging_amount' => fn (array $attributes) => (float) $attributes['total_amount'] - (float) $attributes['extras_amount'],
+            'extras_amount' => 0,
             'total_amount' => $nights * $nightlyRate,
             'paid_amount' => 0,
             'status' => ReservationStatus::Confirmed,
@@ -64,6 +66,8 @@ class ReservationFactory extends Factory
                 'check_out_date' => $checkOut,
                 'nights' => $nights,
                 'total_amount' => $nights * (float) $attributes['nightly_rate'],
+                'lodging_amount' => $nights * (float) $attributes['nightly_rate'],
+                'extras_amount' => 0,
             ];
         });
     }

@@ -29,6 +29,8 @@ class ReservationResource extends JsonResource
             'adults' => $this->adults,
             'children' => $this->children,
             'nightly_rate' => (float) $this->nightly_rate,
+            'lodging_amount' => (float) $this->lodging_amount,
+            'extras_amount' => (float) $this->extras_amount,
             'total_amount' => (float) $this->total_amount,
             'paid_amount' => (float) $this->paid_amount,
             'balance_due' => $this->balance_due,
@@ -42,6 +44,7 @@ class ReservationResource extends JsonResource
             'notes' => $this->notes,
             'checked_in_at' => $this->checked_in_at?->toIso8601String(),
             'checked_out_at' => $this->checked_out_at?->toIso8601String(),
+            'charges' => $this->whenLoaded('charges', fn () => ReservationChargeResource::collection($this->charges)->resolve($request)),
             'payments' => $this->whenLoaded('payments', fn () => PaymentResource::collection($this->payments)->resolve($request)),
             'guest' => $this->whenLoaded('guest', fn () => [
                 'id' => $this->guest->id,
