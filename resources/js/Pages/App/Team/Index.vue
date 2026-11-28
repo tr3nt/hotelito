@@ -150,7 +150,7 @@ function confirmToggle() {
                 </v-expansion-panel-title>
                 <v-expansion-panel-text>
                     <v-row dense class="mb-4">
-                        <v-col v-for="role in roles" :key="role.value" cols="12" md="4">
+                        <v-col v-for="role in roles" :key="role.value" cols="12" sm="6" lg="3">
                             <v-chip :color="role.color" variant="flat" class="font-weight-bold mb-1">{{ role.label }}</v-chip>
                             <p class="text-body-medium text-medium-emphasis">{{ role.description }}</p>
                         </v-col>

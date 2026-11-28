@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -77,6 +78,21 @@ class User extends Authenticatable
     public function isActive(): bool
     {
         return $this->is_active === true;
+    }
+
+    /**
+     * Name of the route where the user lands after signing in (and when opening `/app`).
+     * Housekeeping staff only have the cleaning board; superadmins have the platform panel.
+     */
+    public function homeRoute(): string
+    {
+        if ($this->isSuperadmin()) {
+            return 'admin.dashboard';
+        }
+
+        return $this->role?->can(Permission::AccessFrontDesk) === true
+            ? 'app.dashboard'
+            : 'app.housekeeping.index';
     }
 
     /**

@@ -5,6 +5,7 @@ return [
         'owner' => 'Dueño',
         'manager' => 'Encargado',
         'receptionist' => 'Recepcionista',
+        'housekeeping' => 'Limpieza / Camarista',
     ],
     'room_status' => [
         'available' => 'Disponible',
@@ -48,6 +49,7 @@ return [
         'owner' => 'Control total del hotel, incluido el equipo de trabajo.',
         'manager' => 'Opera todo el hotel, pero no administra al equipo.',
         'receptionist' => 'Atiende el mostrador: reservas, huéspedes, cobros y limpieza de habitaciones.',
+        'housekeeping' => 'Solo ve el tablero de limpieza: marca habitaciones como limpias o reporta fallas. No entra a reservas, huéspedes ni pagos.',
     ],
     'pay_frequency' => [
         'daily' => 'Diario',

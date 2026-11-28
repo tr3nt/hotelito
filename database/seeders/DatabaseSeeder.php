@@ -83,6 +83,7 @@ class DatabaseSeeder extends Seeder
         $this->createUser($posada, 'María Hernández', 'maria@posadalosarcos.mx', UserRole::Owner);
         $this->createUser($posada, 'Luisa Fernández', 'luisa@posadalosarcos.mx', UserRole::Manager);
         $this->createUser($posada, 'Diego Ríos', 'diego@posadalosarcos.mx', UserRole::Receptionist);
+        $this->createUser($posada, 'Rosa Martínez', 'rosa@posadalosarcos.mx', UserRole::Housekeeping);
         $this->createUser($casa, 'Carlos Ramírez', 'carlos@casabugambilia.mx', UserRole::Owner);
 
         $this->seedPosadaRooms($posada);
@@ -261,7 +262,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->seedStaff($hotel, [
             [
-                'employee' => ['full_name' => 'Rosa Martínez López', 'position' => 'Recamarera', 'phone' => '488 102 3344', 'pay_frequency' => PayFrequency::Weekly, 'base_pay' => 1400, 'hired_at' => '2024-02-05', 'notes' => 'Turno de mañana.'],
+                'employee' => ['full_name' => 'Rosa Martínez López', 'position' => 'Recamarera', 'phone' => '488 102 3344', 'pay_frequency' => PayFrequency::Weekly, 'base_pay' => 1400, 'hired_at' => '2024-02-05', 'notes' => 'Turno de mañana.', 'login' => 'rosa@posadalosarcos.mx'],
                 'payments' => [
                     [20, StaffPaymentType::Salary, PaymentMethod::Cash, 1400, 'Semana 45', null],
                     [13, StaffPaymentType::Salary, PaymentMethod::Cash, 1400, 'Semana 46', null],
@@ -554,7 +555,8 @@ class DatabaseSeeder extends Seeder
         $this->createRoom($hotel, $standard, '102', 'Planta baja', RoomStatus::Cleaning);
         $this->createRoom($hotel, $standard, '103', 'Planta baja', RoomStatus::Available);
         $this->createRoom($hotel, $suite, '201', 'Primer piso', RoomStatus::Maintenance, 'Revisar la fuga de la regadera.');
-        $this->createRoom($hotel, $suite, '202', 'Primer piso', RoomStatus::Available);
+        // 102 is cleaning with an arrival today (Ricardo), 202 is cleaning without one: the cleaning board shows both cases.
+        $this->createRoom($hotel, $suite, '202', 'Primer piso', RoomStatus::Cleaning);
     }
 
     private function seedCasaRooms(Hotel $hotel): void

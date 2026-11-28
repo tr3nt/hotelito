@@ -18,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->redirectGuestsTo(fn () => route('login'));
-        $middleware->redirectUsersTo(fn (Request $request) => route($request->user()?->isSuperadmin() ? 'admin.dashboard' : 'app.dashboard'));
+        $middleware->redirectUsersTo(fn (Request $request) => route($request->user()?->homeRoute() ?? 'app.dashboard'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

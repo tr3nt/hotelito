@@ -21,12 +21,21 @@ const navItems = computed(() => [
         href: '/app/dashboard',
         active: page.url.startsWith('/app/dashboard'),
         soon: false,
+        visible: can.value.access_front_desk === true,
     },
     {
         title: 'Habitaciones',
         icon: 'mdi-bed-double-outline',
         href: '/app/rooms',
         active: page.url.startsWith('/app/rooms') || page.url.startsWith('/app/room-types'),
+        soon: false,
+        visible: can.value.access_front_desk === true,
+    },
+    {
+        title: 'Limpieza',
+        icon: 'mdi-broom',
+        href: '/app/housekeeping',
+        active: page.url.startsWith('/app/housekeeping'),
         soon: false,
     },
     {
@@ -35,6 +44,7 @@ const navItems = computed(() => [
         href: '/app/reservations',
         active: page.url.startsWith('/app/reservations'),
         soon: false,
+        visible: can.value.access_front_desk === true,
     },
     {
         title: 'Huéspedes',
@@ -42,6 +52,7 @@ const navItems = computed(() => [
         href: '/app/guests',
         active: page.url.startsWith('/app/guests'),
         soon: false,
+        visible: can.value.access_front_desk === true,
     },
     {
         title: 'Caja / Pagos',
@@ -49,6 +60,7 @@ const navItems = computed(() => [
         href: '/app/payments',
         active: page.url.startsWith('/app/payments'),
         soon: false,
+        visible: can.value.access_front_desk === true,
     },
     {
         title: 'Personal',

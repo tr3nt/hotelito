@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Auth;
 
 use App\Actions\Auth\AttemptLogin;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\RedirectResponse;
@@ -29,8 +30,15 @@ class AuthenticatedSessionController extends Controller
             $request->boolean('remember'),
         );
 
+        $home = route($user->homeRoute());
+
+        // Housekeeping staff always land on the cleaning board: a remembered front-desk URL would only be a 403.
+        if ($user->role === UserRole::Housekeeping) {
+            return redirect($home);
+        }
+
         // Platform staff go to the admin panel; hotel users to their hotel's panel.
-        return redirect()->intended(route($user->isSuperadmin() ? 'admin.dashboard' : 'app.dashboard'));
+        return redirect()->intended($home);
     }
 
     public function destroy(Request $request): RedirectResponse

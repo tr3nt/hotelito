@@ -9,6 +9,7 @@ enum UserRole: string
     case Owner = 'owner';
     case Manager = 'manager';
     case Receptionist = 'receptionist';
+    case Housekeeping = 'housekeeping';
 
     /**
      * Human-readable role name for the user interface (es-MX).
@@ -35,6 +36,7 @@ enum UserRole: string
             self::Owner => 'primary',
             self::Manager => 'secondary',
             self::Receptionist => 'accent',
+            self::Housekeeping => 'info',
         };
     }
 
@@ -44,6 +46,7 @@ enum UserRole: string
      * - Owner: everything, including the team.
      * - Manager: the whole daily operation, including staff pay, but not the team or the hotel settings.
      * - Receptionist: front-desk work. No room setup, no guest deletion, no refunds, no payment deletion.
+     * - Housekeeping: only the cleaning board (`/app/housekeeping`), which every role can open. No front-desk access.
      *
      * @return list<Permission>
      */
@@ -52,13 +55,15 @@ enum UserRole: string
         return match ($this) {
             self::Owner => Permission::cases(),
             self::Manager => [
+                Permission::AccessFrontDesk,
                 Permission::ManageRooms,
                 Permission::DeleteGuests,
                 Permission::RefundPayments,
                 Permission::DeletePayments,
                 Permission::ManageStaff,
             ],
-            self::Receptionist => [],
+            self::Receptionist => [Permission::AccessFrontDesk],
+            self::Housekeeping => [],
         };
     }
 
@@ -87,33 +92,42 @@ enum UserRole: string
 
     /**
      * What each role can do, one row per capability, to explain the differences at a glance.
+     * Every row has a boolean per role value, so adding a role adds a column.
      *
-     * @return list<array{label: string, owner: bool, manager: bool, receptionist: bool}>
+     * @return list<array<string, bool|string>>
      */
     public static function permissionMatrix(): array
     {
-        $everyone = ['view_reservations', 'room_status', 'guests', 'record_payments'];
-
+        // Front-desk work, available to every role that can access the front desk.
+        $frontDesk = ['view_reservations', 'room_status', 'guests', 'record_payments'];
         $rows = [];
 
-        foreach ($everyone as $key) {
-            $rows[] = [
-                'label' => __('team.capabilities.'.$key),
-                'owner' => true,
-                'manager' => true,
-                'receptionist' => true,
-            ];
+        foreach ($frontDesk as $key) {
+            $rows[] = self::matrixRow(__('team.capabilities.'.$key), fn (self $role): bool => $role->can(Permission::AccessFrontDesk));
         }
 
+        // The cleaning board is open to every role.
+        $rows[] = self::matrixRow(__('team.capabilities.housekeeping_board'), fn (self $role): bool => true);
+
         foreach (Permission::cases() as $permission) {
-            $rows[] = [
-                'label' => __('team.capabilities.'.$permission->value),
-                'owner' => self::Owner->can($permission),
-                'manager' => self::Manager->can($permission),
-                'receptionist' => self::Receptionist->can($permission),
-            ];
+            $rows[] = self::matrixRow(__('team.capabilities.'.$permission->value), fn (self $role): bool => $role->can($permission));
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  callable(self): bool  $allowed
+     * @return array<string, bool|string>
+     */
+    private static function matrixRow(string $label, callable $allowed): array
+    {
+        $row = ['label' => $label];
+
+        foreach (self::cases() as $role) {
+            $row[$role->value] = $allowed($role);
+        }
+
+        return $row;
     }
 }

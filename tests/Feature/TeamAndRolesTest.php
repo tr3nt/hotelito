@@ -153,9 +153,9 @@ class TeamAndRolesTest extends TestCase
                 ->where('members.3.is_current', false)
                 ->where('members.3.is_active', true)
                 ->missing('members.0.password')
-                ->has('roles', 3)
+                ->has('roles', 4)
                 ->where('roles.1.value', 'manager')
-                ->has('permissionMatrix', 11));
+                ->has('permissionMatrix', 13));
     }
 
     public function test_an_owner_adds_a_member_to_their_own_hotel_who_can_then_sign_in(): void
@@ -623,13 +623,13 @@ class TeamAndRolesTest extends TestCase
     {
         return [
             'owner' => ['maria@posadalosarcos.mx', [
-                'manage_team' => true, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => true, 'manage_staff' => true,
+                'access_front_desk' => true, 'manage_team' => true, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => true, 'manage_staff' => true,
             ]],
             'manager' => ['luisa@posadalosarcos.mx', [
-                'manage_team' => false, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => false, 'manage_staff' => true,
+                'access_front_desk' => true, 'manage_team' => false, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => false, 'manage_staff' => true,
             ]],
             'receptionist' => ['diego@posadalosarcos.mx', [
-                'manage_team' => false, 'manage_rooms' => false, 'delete_guests' => false, 'refund_payments' => false, 'delete_payments' => false, 'manage_settings' => false, 'manage_staff' => false,
+                'access_front_desk' => true, 'manage_team' => false, 'manage_rooms' => false, 'delete_guests' => false, 'refund_payments' => false, 'delete_payments' => false, 'manage_settings' => false, 'manage_staff' => false,
             ]],
         ];
     }
@@ -694,10 +694,12 @@ class TeamAndRolesTest extends TestCase
     {
         $this->assertSame(Permission::cases(), UserRole::Owner->permissions());
         $this->assertSame(
-            [Permission::ManageRooms, Permission::DeleteGuests, Permission::RefundPayments, Permission::DeletePayments, Permission::ManageStaff],
+            [Permission::AccessFrontDesk, Permission::ManageRooms, Permission::DeleteGuests, Permission::RefundPayments, Permission::DeletePayments, Permission::ManageStaff],
             UserRole::Manager->permissions(),
         );
-        $this->assertSame([], UserRole::Receptionist->permissions());
+        $this->assertSame([Permission::AccessFrontDesk], UserRole::Receptionist->permissions());
+        $this->assertSame([], UserRole::Housekeeping->permissions());
+        $this->assertFalse(UserRole::Housekeeping->can(Permission::AccessFrontDesk));
         $this->assertFalse(UserRole::Manager->can(Permission::ManageTeam));
         $this->assertTrue(UserRole::Owner->can(Permission::ManageTeam));
     }
@@ -706,18 +708,28 @@ class TeamAndRolesTest extends TestCase
     {
         $matrix = collect(UserRole::permissionMatrix())->keyBy('label');
 
-        $this->assertCount(11, $matrix);
+        $this->assertCount(13, $matrix);
+        $roles = ['owner', 'manager', 'receptionist', 'housekeeping'];
+
         $this->assertSame(
-            ['owner' => true, 'manager' => false, 'receptionist' => false],
-            collect($matrix['Administrar al equipo (altas, roles y accesos)'])->only(['owner', 'manager', 'receptionist'])->all(),
+            ['owner' => true, 'manager' => false, 'receptionist' => false, 'housekeeping' => false],
+            collect($matrix['Administrar al equipo (altas, roles y accesos)'])->only($roles)->all(),
         );
         $this->assertSame(
-            ['owner' => true, 'manager' => true, 'receptionist' => true],
-            collect($matrix['Registrar pagos y ver el corte de caja'])->only(['owner', 'manager', 'receptionist'])->all(),
+            ['owner' => true, 'manager' => true, 'receptionist' => true, 'housekeeping' => false],
+            collect($matrix['Registrar pagos y ver el corte de caja'])->only($roles)->all(),
         );
         $this->assertSame(
-            ['owner' => true, 'manager' => true, 'receptionist' => false],
-            collect($matrix['Registrar devoluciones'])->only(['owner', 'manager', 'receptionist'])->all(),
+            ['owner' => true, 'manager' => true, 'receptionist' => false, 'housekeeping' => false],
+            collect($matrix['Registrar devoluciones'])->only($roles)->all(),
+        );
+        $this->assertSame(
+            ['owner' => true, 'manager' => true, 'receptionist' => true, 'housekeeping' => true],
+            collect($matrix['Ver el tablero de limpieza y marcar habitaciones como limpias o con falla'])->only($roles)->all(),
+        );
+        $this->assertSame(
+            ['owner' => true, 'manager' => true, 'receptionist' => true, 'housekeeping' => false],
+            collect($matrix['Entrar a recepción: inicio, reservas, huéspedes, caja y listado de habitaciones'])->only($roles)->all(),
         );
     }
 
@@ -728,6 +740,7 @@ class TeamAndRolesTest extends TestCase
                 ['value' => 'owner', 'label' => 'Dueño', 'description' => 'Control total del hotel, incluido el equipo de trabajo.', 'color' => 'primary'],
                 ['value' => 'manager', 'label' => 'Encargado', 'description' => 'Opera todo el hotel, pero no administra al equipo.', 'color' => 'secondary'],
                 ['value' => 'receptionist', 'label' => 'Recepcionista', 'description' => 'Atiende el mostrador: reservas, huéspedes, cobros y limpieza de habitaciones.', 'color' => 'accent'],
+                ['value' => 'housekeeping', 'label' => 'Limpieza / Camarista', 'description' => 'Solo ve el tablero de limpieza: marca habitaciones como limpias o reporta fallas. No entra a reservas, huéspedes ni pagos.', 'color' => 'info'],
             ],
             UserRole::options(),
         );
