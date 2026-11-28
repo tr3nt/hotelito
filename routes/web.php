@@ -9,6 +9,8 @@ use App\Http\Controllers\App\PaymentController;
 use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
 use App\Http\Controllers\App\RoomTypeController;
+use App\Http\Controllers\App\StaffController;
+use App\Http\Controllers\App\StaffPaymentController;
 use App\Http\Controllers\App\TeamController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Middleware\EnsureUserHasActiveHotel;
@@ -95,5 +97,15 @@ Route::prefix('app')
         Route::middleware('can:manage_settings')->prefix('settings')->name('settings.')->group(function () {
             Route::get('/', [HotelSettingsController::class, 'edit'])->name('edit');
             Route::put('/', [HotelSettingsController::class, 'update'])->name('update');
+        });
+
+        // Staff, salaries and tips: owners and managers.
+        Route::middleware('can:manage_staff')->prefix('staff')->name('staff.')->group(function () {
+            Route::get('/', [StaffController::class, 'index'])->name('index');
+            Route::post('/', [StaffController::class, 'store'])->name('store');
+            Route::delete('/payments/{staffPayment}', [StaffPaymentController::class, 'destroy'])->name('payments.destroy');
+            Route::put('/{employee}', [StaffController::class, 'update'])->name('update');
+            Route::patch('/{employee}/toggle-active', [StaffController::class, 'toggleActive'])->name('toggle-active');
+            Route::post('/{employee}/payments', [StaffPaymentController::class, 'store'])->name('payments.store');
         });
     });

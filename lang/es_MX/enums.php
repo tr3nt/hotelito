@@ -49,4 +49,16 @@ return [
         'manager' => 'Opera todo el hotel, pero no administra al equipo.',
         'receptionist' => 'Atiende el mostrador: reservas, huéspedes, cobros y limpieza de habitaciones.',
     ],
+    'pay_frequency' => [
+        'daily' => 'Diario',
+        'weekly' => 'Semanal',
+        'biweekly' => 'Quincenal',
+        'monthly' => 'Mensual',
+    ],
+    'staff_payment_type' => [
+        'salary' => 'Sueldo',
+        'tip' => 'Propina',
+        'bonus' => 'Bono / Extra',
+        'advance' => 'Adelanto',
+    ],
 ];

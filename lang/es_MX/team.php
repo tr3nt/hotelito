@@ -12,6 +12,7 @@ return [
         'delete_payments' => 'Eliminar pagos y devoluciones',
         'manage_team' => 'Administrar al equipo (altas, roles y accesos)',
         'manage_settings' => 'Cambiar la configuración del hotel (datos, horarios y políticas)',
+        'manage_staff' => 'Administrar al personal: sueldos, propinas y adelantos',
     ],
     'member_created' => 'Listo, agregamos a «:name» al equipo como :role.',
     'member_updated' => 'Guardamos los cambios de «:name».',

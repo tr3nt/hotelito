@@ -6,13 +6,17 @@ namespace Database\Seeders;
 
 use App\Actions\Payments\RecordPaymentAction;
 use App\Actions\Reservations\CreateReservationAction;
+use App\Actions\Staff\RecordStaffPaymentAction;
 use App\Enums\DocumentType;
+use App\Enums\PayFrequency;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
+use App\Enums\StaffPaymentType;
 use App\Enums\UserRole;
+use App\Models\Employee;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Reservation;
@@ -82,6 +86,9 @@ class DatabaseSeeder extends Seeder
 
         $this->seedPosadaReservations($posada);
         $this->seedCasaReservations($casa);
+
+        $this->seedPosadaStaff($posada);
+        $this->seedCasaStaff($casa);
     }
 
     /**
@@ -237,6 +244,126 @@ class DatabaseSeeder extends Seeder
         }
 
         $reservation->save();
+    }
+
+    /**
+     * Staff of the Posada. Each payment is `[days ago, type, method, amount, period label, notes]`.
+     * Payments stay inside the current month so the staff screen looks alive.
+     */
+    private function seedPosadaStaff(Hotel $hotel): void
+    {
+        $this->seedStaff($hotel, [
+            [
+                'employee' => ['full_name' => 'Rosa Martínez López', 'position' => 'Recamarera', 'phone' => '488 102 3344', 'pay_frequency' => PayFrequency::Weekly, 'base_pay' => 1400, 'hired_at' => '2024-02-05', 'notes' => 'Turno de mañana.'],
+                'payments' => [
+                    [20, StaffPaymentType::Salary, PaymentMethod::Cash, 1400, 'Semana 45', null],
+                    [13, StaffPaymentType::Salary, PaymentMethod::Cash, 1400, 'Semana 46', null],
+                    [6, StaffPaymentType::Salary, PaymentMethod::Cash, 1400, 'Semana 47', null],
+                    [4, StaffPaymentType::Tip, PaymentMethod::Cash, 350, null, 'Propinas del fin de semana.'],
+                ],
+            ],
+            [
+                'employee' => ['full_name' => 'Pedro Salazar Ruiz', 'position' => 'Mantenimiento', 'phone' => '488 204 5566', 'pay_frequency' => PayFrequency::Weekly, 'base_pay' => 1800, 'hired_at' => '2023-08-14', 'notes' => 'Disponible para urgencias.'],
+                'payments' => [
+                    [13, StaffPaymentType::Salary, PaymentMethod::Transfer, 1800, 'Semana 46', null],
+                    [6, StaffPaymentType::Salary, PaymentMethod::Transfer, 1800, 'Semana 47', null],
+                    [3, StaffPaymentType::Bonus, PaymentMethod::Cash, 500, null, 'Reparación de la bomba de agua.'],
+                ],
+            ],
+            [
+                'employee' => ['full_name' => 'Diego Ríos', 'position' => 'Recepción', 'phone' => '488 305 7788', 'pay_frequency' => PayFrequency::Biweekly, 'base_pay' => 4500, 'hired_at' => '2025-01-20', 'notes' => null, 'login' => 'diego@posadalosarcos.mx'],
+                'payments' => [
+                    [14, StaffPaymentType::Salary, PaymentMethod::Transfer, 4500, '1ra quincena nov', null],
+                    [8, StaffPaymentType::Advance, PaymentMethod::Cash, 800, null, 'Adelanto para gastos personales.'],
+                    [2, StaffPaymentType::Tip, PaymentMethod::Cash, 220, null, null],
+                ],
+            ],
+            [
+                'employee' => ['full_name' => 'Anselmo Cruz Pérez', 'position' => 'Velador', 'phone' => null, 'pay_frequency' => PayFrequency::Weekly, 'base_pay' => 1500, 'hired_at' => '2022-11-01', 'notes' => 'Turno nocturno.'],
+                'payments' => [
+                    [13, StaffPaymentType::Salary, PaymentMethod::Cash, 1500, 'Semana 46', null],
+                    [6, StaffPaymentType::Salary, PaymentMethod::Cash, 1500, 'Semana 47', null],
+                ],
+            ],
+        ]);
+    }
+
+    private function seedCasaStaff(Hotel $hotel): void
+    {
+        $this->seedStaff($hotel, [
+            [
+                'employee' => ['full_name' => 'Guadalupe Ortega Díaz', 'position' => 'Recamarera', 'phone' => '415 201 3030', 'pay_frequency' => PayFrequency::Weekly, 'base_pay' => 1600, 'hired_at' => '2024-05-10', 'notes' => null],
+                'payments' => [
+                    [13, StaffPaymentType::Salary, PaymentMethod::Cash, 1600, 'Semana 46', null],
+                    [6, StaffPaymentType::Salary, PaymentMethod::Cash, 1600, 'Semana 47', null],
+                    [2, StaffPaymentType::Tip, PaymentMethod::Cash, 480, null, 'Propinas de huéspedes extranjeros.'],
+                ],
+            ],
+            [
+                'employee' => ['full_name' => 'Jesús Ramírez Torres', 'position' => 'Jardinería y mantenimiento', 'phone' => '415 302 4141', 'pay_frequency' => PayFrequency::Weekly, 'base_pay' => 1700, 'hired_at' => '2023-03-06', 'notes' => 'Viene de lunes a sábado.'],
+                'payments' => [
+                    [13, StaffPaymentType::Salary, PaymentMethod::Transfer, 1700, 'Semana 46', null],
+                    [6, StaffPaymentType::Salary, PaymentMethod::Transfer, 1700, 'Semana 47', null],
+                    [5, StaffPaymentType::Advance, PaymentMethod::Cash, 600, null, null],
+                ],
+            ],
+            [
+                'employee' => ['full_name' => 'Karen Villalobos Sánchez', 'position' => 'Recepción', 'phone' => '415 403 5252', 'pay_frequency' => PayFrequency::Biweekly, 'base_pay' => 4800, 'hired_at' => '2024-09-02', 'notes' => 'Habla inglés.'],
+                'payments' => [
+                    [14, StaffPaymentType::Salary, PaymentMethod::Transfer, 4800, '1ra quincena nov', null],
+                    [1, StaffPaymentType::Tip, PaymentMethod::Card, 300, null, 'Propina pagada con tarjeta por un huésped.'],
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Create employees and their payments through the same action the application uses.
+     * Payments are recorded by the hotel's owner and never dated before the first day of the current month.
+     *
+     * @param  list<array{employee: array<string, mixed>, payments: list<array{0: int, 1: StaffPaymentType, 2: PaymentMethod, 3: int, 4: string|null, 5: string|null}>}>  $definitions
+     */
+    private function seedStaff(Hotel $hotel, array $definitions): void
+    {
+        if (Employee::query()->where('hotel_id', $hotel->id)->exists()) {
+            return;
+        }
+
+        // firstOrCreate() does not load database defaults such as the time zone.
+        $hotel = $hotel->fresh();
+        $owner = User::query()->where('hotel_id', $hotel->id)->where('role', UserRole::Owner)->firstOrFail();
+        Auth::setUser($owner);
+
+        try {
+            $today = $hotel->today();
+            $recordPayment = app(RecordStaffPaymentAction::class);
+
+            foreach ($definitions as $definition) {
+                $attributes = $definition['employee'];
+                $login = $attributes['login'] ?? null;
+                unset($attributes['login']);
+
+                $employee = Employee::factory()->for($hotel)->create([
+                    ...$attributes,
+                    'user_id' => $login === null ? null : User::query()->where('email', $login)->value('id'),
+                ]);
+
+                foreach ($definition['payments'] as [$daysAgo, $type, $method, $amount, $period, $notes]) {
+                    $paidAt = max($today->subDays($daysAgo), $today->startOfMonth());
+
+                    $recordPayment->handle($employee, [
+                        'type' => $type->value,
+                        'method' => $method->value,
+                        'amount' => $amount,
+                        'paid_at' => $paidAt->toDateString(),
+                        'period_label' => $period,
+                        'notes' => $notes,
+                    ]);
+                }
+            }
+        } finally {
+            Auth::guard()->forgetUser();
+        }
     }
 
     private function seedPosadaGuests(Hotel $hotel): void

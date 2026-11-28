@@ -51,6 +51,14 @@ const navItems = computed(() => [
         soon: false,
     },
     {
+        title: 'Personal',
+        icon: 'mdi-badge-account-outline',
+        href: '/app/staff',
+        active: page.url.startsWith('/app/staff'),
+        soon: false,
+        visible: can.value.manage_staff === true,
+    },
+    {
         title: 'Equipo',
         icon: 'mdi-account-group-outline',
         href: '/app/team',

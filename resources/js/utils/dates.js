@@ -53,3 +53,64 @@ export function formatDay(isoDate) {
 export function isValidStay(checkIn, checkOut) {
     return Boolean(checkIn) && Boolean(checkOut) && diffDays(checkIn, checkOut) > 0;
 }
+
+/**
+ * Monday of the week that contains the date.
+ */
+export function startOfWeek(isoDate) {
+    const weekdayFromMonday = (new Date(toUtc(isoDate)).getUTCDay() + 6) % 7;
+
+    return addDays(isoDate, -weekdayFromMonday);
+}
+
+export function endOfWeek(isoDate) {
+    return addDays(startOfWeek(isoDate), 6);
+}
+
+export function startOfMonth(isoDate) {
+    return `${isoDate.slice(0, 8)}01`;
+}
+
+export function endOfMonth(isoDate) {
+    const [year, month] = isoDate.split('-').map(Number);
+
+    return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
+
+/**
+ * First and last day of the month before the one that contains the date.
+ */
+export function previousMonthRange(isoDate) {
+    const lastDay = addDays(startOfMonth(isoDate), -1);
+
+    return [startOfMonth(lastDay), lastDay];
+}
+
+/**
+ * ISO 8601 week number (weeks start on Monday).
+ */
+export function isoWeekNumber(isoDate) {
+    const target = new Date(toUtc(isoDate));
+
+    target.setUTCDate(target.getUTCDate() - ((target.getUTCDay() + 6) % 7) + 3);
+    const thursdayOfWeek = target.valueOf();
+
+    target.setUTCMonth(0, 1);
+    if (target.getUTCDay() !== 4) {
+        target.setUTCMonth(0, 1 + ((4 - target.getUTCDay() + 7) % 7));
+    }
+
+    return 1 + Math.ceil((thursdayOfWeek - target) / 604800000);
+}
+
+const MONTH_NAMES = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+
+/**
+ * "2026-11-28" -> "Noviembre 2026"
+ */
+export function monthYearLabel(isoDate) {
+    return `${MONTH_NAMES[Number(isoDate.slice(5, 7)) - 1]} ${isoDate.slice(0, 4)}`;
+}

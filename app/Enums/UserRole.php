@@ -42,7 +42,7 @@ enum UserRole: string
      * The single place where the permission matrix is defined.
      *
      * - Owner: everything, including the team.
-     * - Manager: the whole daily operation, but not the team.
+     * - Manager: the whole daily operation, including staff pay, but not the team or the hotel settings.
      * - Receptionist: front-desk work. No room setup, no guest deletion, no refunds, no payment deletion.
      *
      * @return list<Permission>
@@ -56,6 +56,7 @@ enum UserRole: string
                 Permission::DeleteGuests,
                 Permission::RefundPayments,
                 Permission::DeletePayments,
+                Permission::ManageStaff,
             ],
             self::Receptionist => [],
         };
