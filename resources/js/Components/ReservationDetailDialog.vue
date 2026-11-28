@@ -1,9 +1,11 @@
 <script setup>
 import { computed } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import { useDisplay } from 'vuetify';
 import { formatDay } from '../utils/dates';
 import { formatDateTime, formatMoney, formatNightlyRate, whatsappUrl } from '../utils/format';
 import { usePermissions } from '../utils/permissions';
+import { confirmationMessage } from '../utils/reservationMessages';
 
 const props = defineProps({
     modelValue: { type: Boolean, required: true },
@@ -28,6 +30,16 @@ const availableActions = computed(() =>
 );
 
 const whatsapp = computed(() => whatsappUrl(props.reservation?.guest?.phone));
+
+// A confirmation only makes sense while the reservation is alive, and needs a valid phone number.
+const page = usePage();
+const confirmationUrl = computed(() => {
+    if (!props.reservation?.is_editable) {
+        return null;
+    }
+
+    return whatsappUrl(props.reservation.guest?.phone, confirmationMessage(props.reservation, page.props.auth.hotel));
+});
 </script>
 
 <template>
@@ -176,6 +188,20 @@ const whatsapp = computed(() => whatsappUrl(props.reservation?.guest?.phone));
                         </template>
                     </v-list-item>
                 </v-list>
+
+                <v-btn
+                    v-if="confirmationUrl"
+                    :href="confirmationUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    color="success"
+                    variant="tonal"
+                    size="large"
+                    prepend-icon="mdi-whatsapp"
+                    class="mt-6"
+                >
+                    Enviar confirmación por WhatsApp
+                </v-btn>
 
                 <template v-if="reservation.notes">
                     <h3 class="text-title-medium font-weight-bold mt-4 mb-2">Notas</h3>

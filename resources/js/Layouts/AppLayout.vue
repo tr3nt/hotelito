@@ -58,6 +58,14 @@ const navItems = computed(() => [
         soon: false,
         visible: can.value.manage_team === true,
     },
+    {
+        title: 'Configuración',
+        icon: 'mdi-cog-outline',
+        href: '/app/settings',
+        active: page.url.startsWith('/app/settings'),
+        soon: false,
+        visible: can.value.manage_settings === true,
+    },
 ].filter((item) => item.visible !== false));
 
 function logout() {

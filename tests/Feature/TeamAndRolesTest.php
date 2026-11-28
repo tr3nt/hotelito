@@ -155,7 +155,7 @@ class TeamAndRolesTest extends TestCase
                 ->missing('members.0.password')
                 ->has('roles', 3)
                 ->where('roles.1.value', 'manager')
-                ->has('permissionMatrix', 9));
+                ->has('permissionMatrix', 10));
     }
 
     public function test_an_owner_adds_a_member_to_their_own_hotel_who_can_then_sign_in(): void
@@ -623,13 +623,13 @@ class TeamAndRolesTest extends TestCase
     {
         return [
             'owner' => ['maria@posadalosarcos.mx', [
-                'manage_team' => true, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true,
+                'manage_team' => true, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => true,
             ]],
             'manager' => ['luisa@posadalosarcos.mx', [
-                'manage_team' => false, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true,
+                'manage_team' => false, 'manage_rooms' => true, 'delete_guests' => true, 'refund_payments' => true, 'delete_payments' => true, 'manage_settings' => false,
             ]],
             'receptionist' => ['diego@posadalosarcos.mx', [
-                'manage_team' => false, 'manage_rooms' => false, 'delete_guests' => false, 'refund_payments' => false, 'delete_payments' => false,
+                'manage_team' => false, 'manage_rooms' => false, 'delete_guests' => false, 'refund_payments' => false, 'delete_payments' => false, 'manage_settings' => false,
             ]],
         ];
     }
@@ -706,7 +706,7 @@ class TeamAndRolesTest extends TestCase
     {
         $matrix = collect(UserRole::permissionMatrix())->keyBy('label');
 
-        $this->assertCount(9, $matrix);
+        $this->assertCount(10, $matrix);
         $this->assertSame(
             ['owner' => true, 'manager' => false, 'receptionist' => false],
             collect($matrix['Administrar al equipo (altas, roles y accesos)'])->only(['owner', 'manager', 'receptionist'])->all(),

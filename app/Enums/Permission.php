@@ -18,4 +18,5 @@ enum Permission: string
     case DeleteGuests = 'delete_guests';
     case RefundPayments = 'refund_payments';
     case DeletePayments = 'delete_payments';
+    case ManageSettings = 'manage_settings';
 }

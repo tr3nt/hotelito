@@ -84,6 +84,8 @@ class HandleInertiaRequests extends Middleware
                 'state' => $hotel->state,
                 'currency' => $hotel->currency,
                 'timezone' => $hotel->timezone,
+                'check_in_time' => $hotel->check_in_time,
+                'check_out_time' => $hotel->check_out_time,
             ],
         ];
     }

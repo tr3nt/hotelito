@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\GuestController;
+use App\Http\Controllers\App\HotelSettingsController;
 use App\Http\Controllers\App\PaymentController;
 use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
@@ -88,5 +89,11 @@ Route::prefix('app')
             Route::post('/', [TeamController::class, 'store'])->name('store');
             Route::put('/{member}', [TeamController::class, 'update'])->name('update');
             Route::patch('/{member}/toggle-active', [TeamController::class, 'toggleActive'])->name('toggle-active');
+        });
+
+        // Hotel settings: owners only.
+        Route::middleware('can:manage_settings')->prefix('settings')->name('settings.')->group(function () {
+            Route::get('/', [HotelSettingsController::class, 'edit'])->name('edit');
+            Route::put('/', [HotelSettingsController::class, 'update'])->name('update');
         });
     });

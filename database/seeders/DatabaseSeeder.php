@@ -35,8 +35,18 @@ class DatabaseSeeder extends Seeder
             ['slug' => 'posada-los-arcos'],
             [
                 'name' => 'Posada Los Arcos',
+                'address' => 'Calle Constitución 24, Centro',
                 'city' => 'Real de Catorce',
                 'state' => 'San Luis Potosí',
+                'phone' => '488 887 2031',
+                'whatsapp' => '+52 488 123 4567',
+                'email' => 'reservas@posadalosarcos.mx',
+                'timezone' => 'America/Mexico_City',
+                'check_in_time' => '15:00',
+                'check_out_time' => '12:00',
+                'default_deposit_percent' => 30,
+                'cancellation_policy' => "Cancelación gratuita hasta 3 días antes de la llegada.\nCon menos tiempo, el anticipo no es reembolsable.",
+                'house_rules' => "Se aceptan mascotas pequeñas con aviso previo.\nNo se permite fumar dentro de las habitaciones.\nHorario de silencio de 10 pm a 8 am.",
             ],
         );
 
@@ -44,8 +54,18 @@ class DatabaseSeeder extends Seeder
             ['slug' => 'casa-bugambilia'],
             [
                 'name' => 'Hotel Boutique Casa Bugambilia',
+                'address' => 'Calle Recreo 18, Centro Histórico',
                 'city' => 'San Miguel de Allende',
                 'state' => 'Guanajuato',
+                'phone' => '415 152 4480',
+                'whatsapp' => '+52 415 154 8820',
+                'email' => 'hola@casabugambilia.mx',
+                'timezone' => 'America/Mexico_City',
+                'check_in_time' => '15:00',
+                'check_out_time' => '12:00',
+                'default_deposit_percent' => 50,
+                'cancellation_policy' => "Cancelación gratuita hasta 7 días antes de la llegada.\nEntre 7 y 3 días se retiene el 50 % del anticipo; con menos tiempo, se retiene todo.",
+                'house_rules' => "Hotel solo para adultos y niños mayores de 12 años.\nNo se permiten mascotas ni fumar en todo el hotel.\nHorario de silencio de 10 pm a 8 am.",
             ],
         );
 

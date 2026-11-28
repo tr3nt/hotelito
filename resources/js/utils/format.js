@@ -20,15 +20,18 @@ export function formatNightlyRate(amount) {
 /**
  * Builds a WhatsApp chat link from a phone number, ignoring every non-numeric character.
  * Ten-digit numbers are treated as Mexican and get the 52 country code. Returns null if the number is too short.
+ * An optional message is pre-filled in the chat.
  */
-export function whatsappUrl(phone) {
+export function whatsappUrl(phone, message = null) {
     const digits = String(phone ?? '').replace(/\D/g, '');
 
     if (digits.length < 10) {
         return null;
     }
 
-    return `https://wa.me/${digits.length === 10 ? `52${digits}` : digits}`;
+    const url = `https://wa.me/${digits.length === 10 ? `52${digits}` : digits}`;
+
+    return message ? `${url}?text=${encodeURIComponent(message)}` : url;
 }
 
 /**
