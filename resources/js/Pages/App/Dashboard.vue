@@ -16,7 +16,8 @@ const props = defineProps({
 const page = usePage();
 
 const firstName = computed(() => page.props.auth.user.name.split(' ')[0]);
-const hotelName = computed(() => page.props.auth.hotel.name);
+const hotel = computed(() => page.props.auth.hotel);
+const hotelName = computed(() => hotel.value.name);
 
 const roomsDetail = computed(() => {
     if (props.stats.active_rooms === 0) {
@@ -98,16 +99,22 @@ const kpis = computed(() => [
 
 const movements = computed(() => [
     {
-        title: 'Llegadas de hoy',
+        key: 'arrivals',
+        title: 'Llegadas',
         icon: 'mdi-login',
+        // Turquoise: people coming in.
         color: 'secondary',
+        hint: `Entran desde las ${hotel.value?.check_in_time} h`,
         empty: 'No hay llegadas programadas para hoy.',
         items: props.arrivals,
     },
     {
-        title: 'Salidas de hoy',
+        key: 'departures',
+        title: 'Salidas',
         icon: 'mdi-logout',
-        color: 'primary',
+        // Marigold: people leaving.
+        color: 'accent',
+        hint: `Salen antes de las ${hotel.value?.check_out_time} h`,
         empty: 'No hay salidas programadas para hoy.',
         items: props.departures,
     },
@@ -171,30 +178,52 @@ const movements = computed(() => [
             </v-card-item>
             <v-card-text class="px-6 pb-6">
                 <v-row>
-                    <v-col v-for="group in movements" :key="group.title" cols="12" md="6">
-                        <h3 class="text-title-medium font-weight-bold mb-2">
-                            <v-icon :icon="group.icon" :color="group.color" class="mr-1" />
-                            {{ group.title }} ({{ group.items.length }})
-                        </h3>
-                        <p v-if="group.items.length === 0" class="text-body-large text-medium-emphasis">
-                            {{ group.empty }}
-                        </p>
-                        <v-list v-else lines="two" class="pa-0" bg-color="transparent">
-                            <v-list-item
-                                v-for="reservation in group.items"
-                                :key="reservation.id"
-                                class="px-0"
-                                :title="reservation.guest?.full_name"
-                                :subtitle="`Habitación ${reservation.room?.name} · ${reservation.code}`"
-                                @click="router.visit('/app/reservations')"
-                            >
-                                <template #append>
-                                    <v-chip :color="reservation.status_color" variant="flat" size="small" class="font-weight-bold">
-                                        {{ reservation.status_label }}
-                                    </v-chip>
-                                </template>
-                            </v-list-item>
-                        </v-list>
+                    <v-col v-for="group in movements" :key="group.key" cols="12" md="6">
+                        <v-card :color="group.color" variant="tonal" class="h-100 pa-2" :aria-labelledby="`movements-${group.key}`">
+                            <div class="d-flex align-center ga-3 pa-3">
+                                <v-avatar :color="group.color" variant="flat" size="48">
+                                    <v-icon :icon="group.icon" color="white" size="28" />
+                                </v-avatar>
+                                <div class="flex-grow-1">
+                                    <h3 :id="`movements-${group.key}`" class="text-title-large font-weight-bold">
+                                        {{ group.title }} de hoy
+                                    </h3>
+                                    <div class="text-body-medium">{{ group.hint }}</div>
+                                </div>
+                                <v-chip :color="group.color" variant="flat" class="font-weight-bold" size="large">
+                                    {{ group.items.length }}
+                                </v-chip>
+                            </div>
+
+                            <v-card-text class="pt-0">
+                                <p v-if="group.items.length === 0" class="text-body-large pa-2">{{ group.empty }}</p>
+                                <v-card
+                                    v-for="reservation in group.items"
+                                    :key="reservation.id"
+                                    variant="flat"
+                                    class="movement-item mb-2"
+                                    :style="{ '--movement-color': `var(--v-theme-${group.color})` }"
+                                    @click="router.visit('/app/reservations')"
+                                >
+                                    <div class="d-flex align-center flex-wrap ga-3 pa-3">
+                                        <div class="flex-grow-1 min-width-0">
+                                            <div class="text-title-medium font-weight-bold text-high-emphasis">
+                                                {{ reservation.guest?.full_name }}
+                                            </div>
+                                            <div class="d-flex align-center flex-wrap ga-2 mt-1">
+                                                <v-chip size="small" variant="outlined" prepend-icon="mdi-bed-double-outline" class="font-weight-bold">
+                                                    Habitación {{ reservation.room?.name }}
+                                                </v-chip>
+                                                <span class="text-body-medium text-medium-emphasis">{{ reservation.code }}</span>
+                                            </div>
+                                        </div>
+                                        <v-chip :color="reservation.status_color" variant="flat" size="small" class="font-weight-bold">
+                                            {{ reservation.status_label }}
+                                        </v-chip>
+                                    </div>
+                                </v-card>
+                            </v-card-text>
+                        </v-card>
                     </v-col>
                 </v-row>
             </v-card-text>
@@ -203,6 +232,15 @@ const movements = computed(() => [
 </template>
 
 <style scoped>
+.movement-item {
+    cursor: pointer;
+    border-inline-start: 6px solid rgb(var(--movement-color));
+}
+
+.min-width-0 {
+    min-width: 0;
+}
+
 .welcome-card {
     background: linear-gradient(
         135deg,
