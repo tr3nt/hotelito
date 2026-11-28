@@ -19,6 +19,7 @@ class UpdateReservationAction
      * Update a reservation, recalculating nights and total.
      *
      * Availability is checked again, ignoring the reservation itself, whenever the room or the dates change.
+     * The paid amount is not edited here: it is the sum of the reservation's payments.
      *
      * @param  array<string, mixed>  $data  Validated input.
      *
@@ -49,18 +50,11 @@ class UpdateReservationAction
             $nights = (int) $checkIn->diffInDays($checkOut);
             $nightlyRate = (float) ($data['nightly_rate'] ?? ($roomChanged ? $room->roomType->base_price : $current->nightly_rate));
             $totalAmount = round($nights * $nightlyRate, 2);
-            $paidAmount = (float) ($data['paid_amount'] ?? 0);
-
-            if ($paidAmount > $totalAmount) {
-                throw ValidationException::withMessages(['paid_amount' => __('reservations.paid_exceeds_total')]);
-            }
-
             $current->fill([
                 ...$data,
                 'check_in_date' => $checkIn->toDateString(),
                 'check_out_date' => $checkOut->toDateString(),
                 'nightly_rate' => $nightlyRate,
-                'paid_amount' => $paidAmount,
             ]);
             $current->nights = $nights;
             $current->total_amount = $totalAmount;

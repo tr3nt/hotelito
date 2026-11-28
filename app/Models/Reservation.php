@@ -15,10 +15,12 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A stay of a guest in a room. `hotel_id`, `code`, `nights`, `total_amount` and the check-in/out
  * timestamps are not fillable: the reservation actions calculate and set them.
+ * `paid_amount` is a cached sum of the reservation's payments; only RecalculateReservationPaidAmountAction changes it.
  */
 #[Fillable([
     'room_id',
@@ -28,7 +30,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'adults',
     'children',
     'nightly_rate',
-    'paid_amount',
     'status',
     'source',
     'notes',
@@ -90,6 +91,14 @@ class Reservation extends Model
     public function guest(): BelongsTo
     {
         return $this->belongsTo(Guest::class)->withTrashed();
+    }
+
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 
     /**

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import LinkBtn from '../../Components/LinkBtn.vue';
+import { formatMoney } from '../../utils/format';
 
 defineOptions({ layout: AppLayout });
 
@@ -51,6 +52,10 @@ const occupancyDetail = computed(() => {
     return rooms === 1 ? '1 habitación ocupada esta noche' : `${rooms} habitaciones ocupadas esta noche`;
 });
 
+const incomeDetail = computed(
+    () => `Cobrado ${formatMoney(props.stats.collected_today)} · Devuelto ${formatMoney(props.stats.refunded_today)}`,
+);
+
 const kpis = computed(() => [
     {
         title: 'Habitaciones activas',
@@ -72,6 +77,15 @@ const kpis = computed(() => [
         detail: occupancyDetail.value,
         icon: 'mdi-chart-donut',
         color: 'accent',
+    },
+    {
+        title: 'Ingresos de hoy',
+        value: formatMoney(props.stats.income_today),
+        detail: incomeDetail.value,
+        icon: 'mdi-cash-multiple',
+        color: 'success',
+        // Long amounts need a smaller number to fit five cards in a row.
+        compact: true,
     },
     {
         title: 'Huéspedes registrados',
@@ -110,7 +124,7 @@ const movements = computed(() => [
         </p>
 
         <v-row>
-            <v-col v-for="kpi in kpis" :key="kpi.title" cols="12" sm="6" lg="3">
+            <v-col v-for="kpi in kpis" :key="kpi.title" cols="12" sm="6" lg>
                 <v-card :color="kpi.color" variant="flat" class="h-100 pa-2">
                     <v-card-item>
                         <template #prepend>
@@ -120,7 +134,7 @@ const movements = computed(() => [
                         </template>
                     </v-card-item>
                     <v-card-text>
-                        <div class="text-display-small font-weight-bold">{{ kpi.value }}</div>
+                        <div class="font-weight-bold" :class="kpi.compact ? 'text-headline-medium' : 'text-display-small'">{{ kpi.value }}</div>
                         <div class="text-title-medium">{{ kpi.title }}</div>
                         <div v-if="kpi.detail" class="text-body-medium mt-1">{{ kpi.detail }}</div>
                     </v-card-text>

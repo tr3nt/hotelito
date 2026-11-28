@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Actions\Reservations;
 
+use App\Actions\Payments\RecordPaymentAction;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentType;
 use App\Enums\ReservationStatus;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -15,13 +18,19 @@ use Illuminate\Validation\ValidationException;
 
 class CreateReservationAction
 {
-    public function __construct(private CheckRoomAvailabilityAction $availability) {}
+    public function __construct(
+        private CheckRoomAvailabilityAction $availability,
+        private RecordPaymentAction $recordPayment,
+    ) {}
 
     /**
      * Create a reservation, calculating nights, total and the hotel's next code.
      *
      * The room row is locked inside a transaction and availability is checked again, so two
      * concurrent requests can never book the same room for overlapping dates.
+     *
+     * A deposit sent as `paid_amount` is recorded as a payment (`payment_method`, cash by default), so the cash
+     * register balances from the first peso.
      *
      * @param  array<string, mixed>  $data  Validated input. `status` is optional and only set by trusted code such as seeders.
      *
@@ -55,14 +64,24 @@ class CreateReservationAction
                 'check_in_date' => $checkIn->toDateString(),
                 'check_out_date' => $checkOut->toDateString(),
                 'nightly_rate' => $nightlyRate,
-                'paid_amount' => $paidAmount,
                 'status' => $data['status'] ?? ReservationStatus::Confirmed,
             ]);
             $reservation->hotel_id = $room->hotel_id;
             $reservation->code = $this->nextCode($room->hotel_id);
             $reservation->nights = $nights;
             $reservation->total_amount = $totalAmount;
+            $reservation->paid_amount = 0;
             $reservation->save();
+
+            if ($paidAmount > 0) {
+                $this->recordPayment->handle($reservation, [
+                    'type' => PaymentType::Payment,
+                    'method' => $data['payment_method'] ?? PaymentMethod::Cash,
+                    'amount' => $paidAmount,
+                    'notes' => __('payments.initial_deposit'),
+                ]);
+                $reservation->refresh();
+            }
 
             return $reservation->load(['room.roomType', 'guest']);
         });

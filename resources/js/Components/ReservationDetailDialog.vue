@@ -9,7 +9,7 @@ const props = defineProps({
     reservation: { type: Object, default: null },
 });
 
-const emit = defineEmits(['update:modelValue', 'edit', 'transition']);
+const emit = defineEmits(['update:modelValue', 'edit', 'transition', 'register-payment', 'delete-payment']);
 
 const { smAndUp } = useDisplay();
 
@@ -126,6 +126,53 @@ const whatsapp = computed(() => whatsappUrl(props.reservation?.guest?.phone));
                         <span>{{ formatMoney(reservation.balance_due) }}</span>
                     </div>
                 </v-card>
+
+                <div class="d-flex flex-wrap align-center justify-space-between ga-2 mt-6 mb-2">
+                    <h3 class="text-title-medium font-weight-bold">Pagos y devoluciones</h3>
+                    <v-btn
+                        color="primary"
+                        variant="tonal"
+                        prepend-icon="mdi-cash-plus"
+                        @click="emit('register-payment', reservation)"
+                    >
+                        Registrar pago / devolución
+                    </v-btn>
+                </div>
+                <p v-if="!reservation.payments || reservation.payments.length === 0" class="text-body-large text-medium-emphasis">
+                    Todavía no hay pagos registrados en esta reserva.
+                </p>
+                <v-list v-else lines="two" class="pa-0" bg-color="transparent">
+                    <v-list-item v-for="payment in reservation.payments" :key="payment.id" class="px-0">
+                        <template #prepend>
+                            <v-avatar :color="payment.method_color" variant="tonal" size="40">
+                                <v-icon :icon="payment.method_icon" />
+                            </v-avatar>
+                        </template>
+                        <v-list-item-title class="font-weight-bold">
+                            {{ payment.type_label }} · {{ payment.method_label }}
+                        </v-list-item-title>
+                        <v-list-item-subtitle class="text-wrap">
+                            {{ formatDateTime(payment.paid_at) }}
+                            <template v-if="payment.reference"> · {{ payment.reference }}</template>
+                            <template v-if="payment.user"> · {{ payment.user.name }}</template>
+                        </v-list-item-subtitle>
+                        <template #append>
+                            <div class="d-flex align-center ga-1">
+                                <strong :class="payment.type === 'refund' ? 'text-error' : 'text-success'">
+                                    {{ payment.type === 'refund' ? '−' : '' }}{{ formatMoney(payment.amount) }}
+                                </strong>
+                                <v-btn
+                                    icon="mdi-trash-can-outline"
+                                    size="small"
+                                    variant="text"
+                                    color="medium-emphasis"
+                                    :aria-label="`Eliminar el movimiento de ${formatMoney(payment.amount)}`"
+                                    @click="emit('delete-payment', payment)"
+                                />
+                            </div>
+                        </template>
+                    </v-list-item>
+                </v-list>
 
                 <template v-if="reservation.notes">
                     <h3 class="text-title-medium font-weight-bold mt-4 mb-2">Notas</h3>

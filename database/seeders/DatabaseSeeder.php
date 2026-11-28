@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Actions\Payments\RecordPaymentAction;
 use App\Actions\Reservations\CreateReservationAction;
 use App\Enums\DocumentType;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentType;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
@@ -18,6 +21,7 @@ use App\Models\RoomType;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Auth;
 
 class DatabaseSeeder extends Seeder
 {
@@ -61,44 +65,84 @@ class DatabaseSeeder extends Seeder
     /**
      * Stays are placed relative to today, so the calendar and the dashboard always look alive:
      * past stays, guests in the hotel, arrivals and departures today, and upcoming bookings.
+     * Each payment is `[day offset, hour, method, fraction of the total]`, with an optional reference.
      */
     private function seedPosadaReservations(Hotel $hotel): void
     {
         $this->seedReservations($hotel, [
-            ['guest' => 'Ana Sofía', 'room' => '101', 'from' => -9, 'to' => -6, 'status' => ReservationStatus::CheckedOut, 'source' => ReservationSource::Direct, 'paid' => 1.0],
-            ['guest' => 'Ricardo', 'room' => '103', 'from' => -8, 'to' => -6, 'status' => ReservationStatus::NoShow, 'source' => ReservationSource::Phone, 'paid' => 0.0],
-            ['guest' => 'Mariana', 'room' => '103', 'from' => -5, 'to' => -3, 'status' => ReservationStatus::CheckedOut, 'source' => ReservationSource::Booking, 'paid' => 1.0],
-            ['guest' => 'Jorge Luis', 'room' => '103', 'from' => -1, 'to' => 2, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Direct, 'paid' => 0.5, 'adults' => 2, 'children' => 2, 'notes' => 'Viajan con dos niños. Piden cama extra.'],
-            ['guest' => 'Héctor', 'room' => '202', 'from' => -2, 'to' => 1, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Whatsapp, 'paid' => 1.0],
-            ['guest' => 'Fernanda', 'room' => '102', 'from' => -3, 'to' => 0, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Direct, 'paid' => 1.0, 'adults' => 1, 'notes' => 'Viaja con su perro pequeño.'],
-            ['guest' => 'Ana Sofía', 'room' => '101', 'from' => 0, 'to' => 3, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Whatsapp, 'paid' => 0.5, 'notes' => 'Llega por la tarde. Pidió una habitación tranquila.'],
-            ['guest' => 'Ricardo', 'room' => '102', 'from' => 0, 'to' => 2, 'status' => ReservationStatus::Pending, 'source' => ReservationSource::Phone, 'paid' => 0.0, 'adults' => 1],
-            ['guest' => 'Mariana', 'room' => '202', 'from' => 1, 'to' => 4, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Direct, 'paid' => 0.3],
-            ['guest' => 'Ricardo', 'room' => '201', 'from' => 3, 'to' => 5, 'status' => ReservationStatus::Cancelled, 'source' => ReservationSource::Phone, 'paid' => 0.0],
-            ['guest' => 'Jorge Luis', 'room' => '103', 'from' => 4, 'to' => 6, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Booking, 'paid' => 0.0],
-            ['guest' => 'Héctor', 'room' => '101', 'from' => 5, 'to' => 7, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Whatsapp, 'paid' => 0.5],
+            ['guest' => 'Ana Sofía', 'room' => '101', 'from' => -9, 'to' => -6, 'status' => ReservationStatus::CheckedOut, 'source' => ReservationSource::Direct, 'payments' => [
+                [-12, 11, PaymentMethod::Transfer, 0.5, 'SPEI 0045821'],
+                [-6, 12, PaymentMethod::Card, 0.5, '****4821'],
+            ]],
+            ['guest' => 'Ricardo', 'room' => '103', 'from' => -8, 'to' => -6, 'status' => ReservationStatus::NoShow, 'source' => ReservationSource::Phone, 'payments' => [
+                [-10, 10, PaymentMethod::Transfer, 0.3, 'SPEI 0051177'],
+            ]],
+            ['guest' => 'Mariana', 'room' => '103', 'from' => -5, 'to' => -3, 'status' => ReservationStatus::CheckedOut, 'source' => ReservationSource::Booking, 'payments' => [
+                [-5, 15, PaymentMethod::Card, 1.0, '****0912'],
+            ]],
+            ['guest' => 'Jorge Luis', 'room' => '103', 'from' => -1, 'to' => 2, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Direct, 'children' => 2, 'notes' => 'Viajan con dos niños. Piden cama extra.', 'payments' => [
+                [-1, 16, PaymentMethod::Cash, 0.5, null],
+                [0, 9, PaymentMethod::Card, 0.25, '****7731'],
+            ]],
+            ['guest' => 'Héctor', 'room' => '202', 'from' => -2, 'to' => 1, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Whatsapp, 'payments' => [
+                [-2, 14, PaymentMethod::Card, 0.5, '****5540'],
+                [0, 8, PaymentMethod::Cash, 0.5, null],
+            ]],
+            ['guest' => 'Fernanda', 'room' => '102', 'from' => -3, 'to' => 0, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Direct, 'adults' => 1, 'notes' => 'Viaja con su perro pequeño.', 'payments' => [
+                [-3, 13, PaymentMethod::Cash, 0.5, null],
+                [0, 7, PaymentMethod::Transfer, 0.5, 'SPEI 7782109'],
+            ]],
+            ['guest' => 'Ana Sofía', 'room' => '101', 'from' => 0, 'to' => 3, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Whatsapp, 'notes' => 'Llega por la tarde. Pidió una habitación tranquila.', 'payments' => [
+                [-2, 12, PaymentMethod::Transfer, 0.5, 'SPEI 0090432'],
+            ]],
+            ['guest' => 'Ricardo', 'room' => '102', 'from' => 0, 'to' => 2, 'status' => ReservationStatus::Pending, 'source' => ReservationSource::Phone, 'adults' => 1, 'payments' => []],
+            ['guest' => 'Mariana', 'room' => '202', 'from' => 1, 'to' => 4, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Direct, 'payments' => [
+                [0, 9, PaymentMethod::Card, 0.3, '****2290'],
+            ]],
+            ['guest' => 'Ricardo', 'room' => '201', 'from' => 3, 'to' => 5, 'status' => ReservationStatus::Cancelled, 'source' => ReservationSource::Phone, 'payments' => [
+                [-5, 10, PaymentMethod::Transfer, 0.5, 'SPEI 0063318'],
+                [0, 8, PaymentMethod::Transfer, -0.5, 'Devolución SPEI 0063318'],
+            ]],
+            ['guest' => 'Jorge Luis', 'room' => '103', 'from' => 4, 'to' => 6, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Booking, 'payments' => []],
+            ['guest' => 'Héctor', 'room' => '101', 'from' => 5, 'to' => 7, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Whatsapp, 'payments' => [
+                [-1, 18, PaymentMethod::Cash, 0.5, null],
+            ]],
         ]);
     }
 
     private function seedCasaReservations(Hotel $hotel): void
     {
         $this->seedReservations($hotel, [
-            ['guest' => 'Hannah', 'room' => '101', 'from' => -12, 'to' => -10, 'status' => ReservationStatus::CheckedOut, 'source' => ReservationSource::Airbnb, 'paid' => 1.0, 'adults' => 1],
-            ['guest' => 'Jean-Luc', 'room' => '101', 'from' => -8, 'to' => -5, 'status' => ReservationStatus::CheckedOut, 'source' => ReservationSource::Booking, 'paid' => 1.0],
-            ['guest' => 'Emily', 'room' => '201', 'from' => -3, 'to' => 2, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Direct, 'paid' => 1.0, 'notes' => 'Desayuno vegetariano.'],
-            ['guest' => 'Diego', 'room' => '102', 'from' => -2, 'to' => 0, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Phone, 'paid' => 1.0],
-            ['guest' => 'Valeria', 'room' => '101', 'from' => 0, 'to' => 2, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Direct, 'paid' => 0.5, 'notes' => 'Aniversario: dejar flores en la habitación.'],
-            ['guest' => 'Hannah', 'room' => '102', 'from' => 2, 'to' => 5, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Airbnb, 'paid' => 0.0, 'adults' => 1],
-            ['guest' => 'Diego', 'room' => '201', 'from' => 4, 'to' => 6, 'status' => ReservationStatus::Pending, 'source' => ReservationSource::Phone, 'paid' => 0.0],
-            ['guest' => 'Jean-Luc', 'room' => '101', 'from' => 7, 'to' => 9, 'status' => ReservationStatus::Cancelled, 'source' => ReservationSource::Booking, 'paid' => 0.0],
+            ['guest' => 'Hannah', 'room' => '101', 'from' => -12, 'to' => -10, 'status' => ReservationStatus::CheckedOut, 'source' => ReservationSource::Airbnb, 'adults' => 1, 'payments' => [
+                [-12, 11, PaymentMethod::Card, 1.0, '****3308'],
+            ]],
+            ['guest' => 'Jean-Luc', 'room' => '101', 'from' => -8, 'to' => -5, 'status' => ReservationStatus::CheckedOut, 'source' => ReservationSource::Booking, 'payments' => [
+                [-9, 10, PaymentMethod::Transfer, 0.5, 'SPEI 0071150'],
+                [-5, 12, PaymentMethod::Card, 0.5, '****6045'],
+            ]],
+            ['guest' => 'Emily', 'room' => '201', 'from' => -3, 'to' => 2, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Direct, 'notes' => 'Desayuno vegetariano.', 'payments' => [
+                [-3, 15, PaymentMethod::Card, 0.6, '****9921'],
+                [0, 9, PaymentMethod::Transfer, 0.4, 'SPEI 5530018'],
+            ]],
+            ['guest' => 'Diego', 'room' => '102', 'from' => -2, 'to' => 0, 'status' => ReservationStatus::CheckedIn, 'source' => ReservationSource::Phone, 'payments' => [
+                [-2, 14, PaymentMethod::Cash, 0.5, null],
+                [0, 10, PaymentMethod::Cash, 0.5, null],
+            ]],
+            ['guest' => 'Valeria', 'room' => '101', 'from' => 0, 'to' => 2, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Direct, 'notes' => 'Aniversario: dejar flores en la habitación.', 'payments' => [
+                [0, 12, PaymentMethod::Card, 0.5, '****1177'],
+            ]],
+            ['guest' => 'Hannah', 'room' => '102', 'from' => 2, 'to' => 5, 'status' => ReservationStatus::Confirmed, 'source' => ReservationSource::Airbnb, 'adults' => 1, 'payments' => []],
+            ['guest' => 'Diego', 'room' => '201', 'from' => 4, 'to' => 6, 'status' => ReservationStatus::Pending, 'source' => ReservationSource::Phone, 'payments' => []],
+            ['guest' => 'Jean-Luc', 'room' => '101', 'from' => 7, 'to' => 9, 'status' => ReservationStatus::Cancelled, 'source' => ReservationSource::Booking, 'payments' => []],
         ]);
     }
 
     /**
-     * Create reservations through the same action the application uses, so overlaps are impossible.
-     * Day offsets are relative to today in the hotel's time zone. `paid` is the fraction of the total already paid.
+     * Create reservations through the same actions the application uses, so overlaps and payment
+     * totals are always consistent: `paid_amount` is the sum of the payments.
+     * Day offsets are relative to today in the hotel's time zone. A negative fraction records a refund.
      *
-     * @param  list<array{guest: string, room: string, from: int, to: int, status: ReservationStatus, source: ReservationSource, paid: float, adults?: int, children?: int, notes?: string}>  $definitions
+     * @param  list<array{guest: string, room: string, from: int, to: int, status: ReservationStatus, source: ReservationSource, payments: list<array{0: int, 1: int, 2: PaymentMethod, 3: float, 4: string|null}>, adults?: int, children?: int, notes?: string}>  $definitions
      */
     private function seedReservations(Hotel $hotel, array $definitions): void
     {
@@ -106,37 +150,71 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        $today = $hotel->today();
-        $createReservation = app(CreateReservationAction::class);
+        // firstOrCreate() does not load database defaults such as the time zone.
+        $hotel = $hotel->fresh();
 
-        foreach ($definitions as $definition) {
-            $checkIn = $today->addDays($definition['from']);
-            $checkOut = $today->addDays($definition['to']);
+        // Payments are recorded by the hotel's owner, like they would be from the panel.
+        $owner = User::query()->where('hotel_id', $hotel->id)->where('role', UserRole::Owner)->firstOrFail();
+        Auth::setUser($owner);
 
-            $reservation = $createReservation->handle([
-                'room_id' => Room::query()->where('hotel_id', $hotel->id)->where('name', $definition['room'])->firstOrFail()->id,
-                'guest_id' => Guest::query()->where('hotel_id', $hotel->id)->where('first_name', $definition['guest'])->firstOrFail()->id,
-                'check_in_date' => $checkIn->toDateString(),
-                'check_out_date' => $checkOut->toDateString(),
-                'adults' => $definition['adults'] ?? 2,
-                'children' => $definition['children'] ?? 0,
-                'source' => $definition['source'],
-                'status' => $definition['status'],
-                'notes' => $definition['notes'] ?? null,
-            ]);
+        try {
+            $today = $hotel->today();
+            $createReservation = app(CreateReservationAction::class);
+            $recordPayment = app(RecordPaymentAction::class);
 
-            $reservation->paid_amount = round((float) $reservation->total_amount * $definition['paid'], 2);
+            foreach ($definitions as $definition) {
+                $checkIn = $today->addDays($definition['from']);
+                $checkOut = $today->addDays($definition['to']);
 
-            if (in_array($definition['status'], [ReservationStatus::CheckedIn, ReservationStatus::CheckedOut], true)) {
-                $reservation->checked_in_at = CarbonImmutable::parse($checkIn->toDateString().' 15:00', $hotel->timezone);
+                $reservation = $createReservation->handle([
+                    'room_id' => Room::query()->where('hotel_id', $hotel->id)->where('name', $definition['room'])->firstOrFail()->id,
+                    'guest_id' => Guest::query()->where('hotel_id', $hotel->id)->where('first_name', $definition['guest'])->firstOrFail()->id,
+                    'check_in_date' => $checkIn->toDateString(),
+                    'check_out_date' => $checkOut->toDateString(),
+                    'adults' => $definition['adults'] ?? 2,
+                    'children' => $definition['children'] ?? 0,
+                    'source' => $definition['source'],
+                    'status' => $definition['status'],
+                    'notes' => $definition['notes'] ?? null,
+                ]);
+
+                foreach ($definition['payments'] as [$offset, $hour, $method, $fraction, $reference]) {
+                    // A payment planned for later today is recorded a few minutes ago instead of in the future.
+                    $paidAt = $today->addDays($offset)->setTime($hour, 0);
+                    $paidAt = $paidAt->isFuture() ? now()->subMinutes(5) : $paidAt;
+
+                    $recordPayment->handle($reservation, [
+                        'type' => $fraction < 0 ? PaymentType::Refund : PaymentType::Payment,
+                        'method' => $method,
+                        'amount' => round((float) $reservation->total_amount * abs($fraction), 2),
+                        'reference' => $reference,
+                        'paid_at' => $paidAt,
+                    ]);
+                }
+
+                $this->stampStay($reservation->fresh(), $definition['status'], $hotel);
             }
-
-            if ($definition['status'] === ReservationStatus::CheckedOut) {
-                $reservation->checked_out_at = CarbonImmutable::parse($checkOut->toDateString().' 12:00', $hotel->timezone);
-            }
-
-            $reservation->save();
+        } finally {
+            Auth::guard()->forgetUser();
         }
+    }
+
+    /**
+     * Past and current stays get realistic check-in and check-out times (stored in UTC).
+     */
+    private function stampStay(Reservation $reservation, ReservationStatus $status, Hotel $hotel): void
+    {
+        $timezone = config('app.timezone');
+
+        if (in_array($status, [ReservationStatus::CheckedIn, ReservationStatus::CheckedOut], true)) {
+            $reservation->checked_in_at = CarbonImmutable::parse($reservation->check_in_date->toDateString().' 15:00', $hotel->timezone)->setTimezone($timezone);
+        }
+
+        if ($status === ReservationStatus::CheckedOut) {
+            $reservation->checked_out_at = CarbonImmutable::parse($reservation->check_out_date->toDateString().' 12:00', $hotel->timezone)->setTimezone($timezone);
+        }
+
+        $reservation->save();
     }
 
     private function seedPosadaGuests(Hotel $hotel): void

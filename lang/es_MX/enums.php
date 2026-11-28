@@ -34,4 +34,14 @@ return [
         'airbnb' => 'Airbnb',
         'other' => 'Otro',
     ],
+    'payment_method' => [
+        'cash' => 'Efectivo',
+        'card' => 'Tarjeta',
+        'transfer' => 'Transferencia (SPEI)',
+        'other' => 'Otro',
+    ],
+    'payment_type' => [
+        'payment' => 'Pago / Anticipo',
+        'refund' => 'Devolución',
+    ],
 ];

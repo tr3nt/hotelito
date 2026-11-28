@@ -8,6 +8,8 @@ use App\Actions\Reservations\CheckRoomAvailabilityAction;
 use App\Actions\Reservations\CreateReservationAction;
 use App\Actions\Reservations\TransitionReservationStatusAction;
 use App\Actions\Reservations\UpdateReservationAction;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentType;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Http\Controllers\Controller;
@@ -22,6 +24,7 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -56,14 +59,14 @@ class ReservationController extends Controller
             ->get();
 
         $calendarReservations = Reservation::query()
-            ->with(['guest', 'room.roomType'])
+            ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst()])
             ->whereIn('status', ReservationStatus::calendarStatuses())
             ->overlapping($start, $end)
             ->orderBy('check_in_date')
             ->get();
 
         $reservations = Reservation::query()
-            ->with(['guest', 'room.roomType'])
+            ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst()])
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
             ->when($search !== '', fn (Builder $query) => $this->applySearch($query, $search))
             ->orderByDesc('check_in_date')
@@ -92,6 +95,8 @@ class ReservationController extends Controller
             ],
             'statuses' => ReservationStatus::options(),
             'sources' => ReservationSource::options(),
+            'paymentMethods' => PaymentMethod::options(),
+            'paymentTypes' => PaymentType::options(),
             'filters' => [
                 'view' => $request->query('view') === 'list' ? 'list' : 'calendar',
                 'status' => $status?->value,
@@ -151,6 +156,14 @@ class ReservationController extends Controller
                 'guest' => $reservation->guest->full_name,
                 'room' => $reservation->room->name,
             ]));
+    }
+
+    /**
+     * Eager-load constraint: payments with their author, newest first.
+     */
+    private function latestPaymentsFirst(): Closure
+    {
+        return fn ($payments) => $payments->with('user')->orderByDesc('paid_at')->orderByDesc('id');
     }
 
     /**

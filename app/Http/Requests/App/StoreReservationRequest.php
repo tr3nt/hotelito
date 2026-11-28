@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\App;
 
+use App\Enums\PaymentMethod;
 use App\Enums\ReservationSource;
 use App\Rules\TenantRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,6 +19,7 @@ class StoreReservationRequest extends FormRequest
 
     /**
      * The status is never accepted here: new reservations start as confirmed and change through the status endpoint.
+     * A deposit (`paid_amount`) becomes a payment; it is only accepted when creating.
      *
      * @return array<string, array<int, mixed>>
      */
@@ -32,6 +34,7 @@ class StoreReservationRequest extends FormRequest
             'children' => ['nullable', 'integer', 'min:0', 'max:20'],
             'nightly_rate' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
             'paid_amount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
+            'payment_method' => ['nullable', Rule::enum(PaymentMethod::class)],
             'source' => ['required', Rule::enum(ReservationSource::class)],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
@@ -69,6 +72,7 @@ class StoreReservationRequest extends FormRequest
             'paid_amount.decimal' => 'El monto pagado solo puede tener hasta 2 decimales.',
             'paid_amount.min' => 'El monto pagado no puede ser negativo.',
             'paid_amount.max' => 'El monto pagado es demasiado alto. Revisa el monto.',
+            'payment_method.enum' => 'La forma de pago del anticipo no es válida. Elige una de la lista.',
             'source.required' => 'Elige cómo llegó la reserva.',
             'source.enum' => 'El origen elegido no es válido. Elige uno de la lista.',
             'notes.max' => 'Las notas son muy largas, usa máximo 2,000 caracteres.',

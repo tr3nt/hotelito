@@ -416,7 +416,7 @@ class GuestManagementTest extends TestCase
     public function test_a_hotel_does_not_see_guests_of_another_hotel_in_the_list(): void
     {
         $this->guestFor($this->hotelA, ['first_name' => 'Ana', 'is_vip' => true]);
-        $this->guestFor($this->hotelB, ['first_name' => 'Emily']);
+        $this->guestFor($this->hotelB, ['first_name' => 'Emily', 'last_name' => 'Carter', 'email' => 'emily@example.com', 'phone' => '512 555 0148']);
 
         $this->actingAs($this->ownerB);
 
@@ -436,7 +436,7 @@ class GuestManagementTest extends TestCase
     public function test_a_hotel_does_not_see_guests_of_another_hotel_in_the_search_endpoint(): void
     {
         $this->guestFor($this->hotelA, ['first_name' => 'Ana', 'phone' => '55 4821 7390', 'is_vip' => true]);
-        $this->guestFor($this->hotelB, ['first_name' => 'Emily']);
+        $this->guestFor($this->hotelB, ['first_name' => 'Emily', 'last_name' => 'Carter', 'email' => 'emily@example.com', 'phone' => '512 555 0148']);
 
         $this->actingAs($this->ownerB);
 

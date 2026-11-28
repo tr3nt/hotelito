@@ -41,6 +41,13 @@ const navItems = computed(() => [
         active: page.url.startsWith('/app/guests'),
         soon: false,
     },
+    {
+        title: 'Caja / Pagos',
+        icon: 'mdi-cash-register',
+        href: '/app/payments',
+        active: page.url.startsWith('/app/payments'),
+        soon: false,
+    },
 ]);
 
 function logout() {

@@ -21,12 +21,15 @@ class HotelDashboardService
 {
     private const MOVEMENTS_LIMIT = 10;
 
+    public function __construct(private CashSummaryService $cashSummary) {}
+
     /**
-     * @return array<string, int>
+     * @return array<string, int|float>
      */
     public function stats(Hotel $hotel): array
     {
         $today = $hotel->today();
+        $cash = $this->cashSummary->summary($hotel, $today, $today);
 
         $roomsByStatus = Room::query()
             ->where('is_active', true)
@@ -54,6 +57,9 @@ class HotelDashboardService
             'check_ins_today' => $this->arrivalsQuery($hotel)->count(),
             'occupied_rooms' => $occupiedRooms,
             'occupancy_percent' => $sellableRooms > 0 ? min(100, (int) round($occupiedRooms / $sellableRooms * 100)) : 0,
+            'collected_today' => $cash['collected'],
+            'refunded_today' => $cash['refunded'],
+            'income_today' => $cash['net'],
             'registered_guests' => Guest::query()->count(),
             'vip_guests' => Guest::query()->where('is_vip', true)->count(),
         ];

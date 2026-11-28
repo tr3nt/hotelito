@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\GuestController;
+use App\Http\Controllers\App\PaymentController;
 use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
 use App\Http\Controllers\App\RoomTypeController;
@@ -51,4 +52,9 @@ Route::prefix('app')
             ->name('reservations.status.update');
         Route::resource('reservations', ReservationController::class)
             ->only(['index', 'store', 'update']);
+
+        Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
+        Route::post('/reservations/{reservation}/payments', [PaymentController::class, 'store'])
+            ->name('reservations.payments.store');
+        Route::delete('/payments/{payment}', [PaymentController::class, 'destroy'])->name('payments.destroy');
     });

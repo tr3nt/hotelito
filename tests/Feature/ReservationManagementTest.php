@@ -198,7 +198,7 @@ class ReservationManagementTest extends TestCase
         ]);
     }
 
-    public function test_a_reservation_can_be_updated_and_totals_are_recalculated(): void
+    public function test_a_reservation_can_be_updated_and_totals_are_recalculated_without_touching_the_paid_amount(): void
     {
         $reservation = $this->reservationFor('2026-12-01', '2026-12-04', attributes: ['nightly_rate' => 950]);
 
@@ -220,7 +220,8 @@ class ReservationManagementTest extends TestCase
             'nights' => 5,
             'nightly_rate' => '1000.00',
             'total_amount' => '5000.00',
-            'paid_amount' => '500.00',
+            // The amount sent while editing is ignored: payments are the only way to change it.
+            'paid_amount' => '0.00',
             'adults' => 3,
             'notes' => 'Cama extra',
         ]);

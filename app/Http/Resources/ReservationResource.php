@@ -42,6 +42,7 @@ class ReservationResource extends JsonResource
             'notes' => $this->notes,
             'checked_in_at' => $this->checked_in_at?->toIso8601String(),
             'checked_out_at' => $this->checked_out_at?->toIso8601String(),
+            'payments' => $this->whenLoaded('payments', fn () => PaymentResource::collection($this->payments)->resolve($request)),
             'guest' => $this->whenLoaded('guest', fn () => [
                 'id' => $this->guest->id,
                 'full_name' => $this->guest->full_name,

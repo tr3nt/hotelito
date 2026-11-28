@@ -13,6 +13,7 @@ const props = defineProps({
     // Optional room and check-in date chosen by clicking an empty calendar cell.
     prefill: { type: Object, default: null },
     sources: { type: Array, required: true },
+    paymentMethods: { type: Array, required: true },
     today: { type: String, required: true },
 });
 
@@ -29,6 +30,7 @@ const form = useForm({
     children: 0,
     nightly_rate: '',
     paid_amount: '',
+    payment_method: 'cash',
     source: 'direct',
     notes: '',
 });
@@ -185,7 +187,8 @@ const nightlyRate = computed(() => {
     return selectedRoom.value?.base_price ?? 0;
 });
 const totalAmount = computed(() => Math.round(nights.value * nightlyRate.value * 100) / 100);
-const paidAmount = computed(() => Number(form.paid_amount) || 0);
+// While editing, the paid amount comes from the reservation's payments and cannot be typed here.
+const paidAmount = computed(() => (isEditing.value ? Number(props.reservation.paid_amount) : Number(form.paid_amount) || 0));
 const balanceDue = computed(() => Math.round((totalAmount.value - paidAmount.value) * 100) / 100);
 
 // Reload the form every time the dialog opens, so it never shows stale data.
@@ -208,7 +211,8 @@ watch(
             adults: reservation?.adults ?? 2,
             children: reservation?.children ?? 0,
             nightly_rate: reservation ? String(reservation.nightly_rate) : '',
-            paid_amount: reservation && reservation.paid_amount > 0 ? String(reservation.paid_amount) : '',
+            paid_amount: '',
+            payment_method: 'cash',
             source: reservation?.source ?? 'direct',
             notes: reservation?.notes ?? '',
         });
@@ -296,7 +300,7 @@ function submit() {
                                 @update:model-value="onRoomChange"
                             >
                                 <template #item="{ props: itemProps, item }">
-                                    <v-list-item v-bind="itemProps" :subtitle="item.raw.subtitle" />
+                                    <v-list-item v-bind="itemProps" :subtitle="item.subtitle" />
                                 </template>
                             </v-select>
                         </v-col>
@@ -321,9 +325,9 @@ function submit() {
                         <template #item="{ props: itemProps, item }">
                             <v-list-item
                                 v-bind="itemProps"
-                                :subtitle="[item.raw.phone, item.raw.email].filter(Boolean).join(' · ')"
+                                :subtitle="[item.phone, item.email].filter(Boolean).join(' · ')"
                             >
-                                <template v-if="item.raw.is_vip" #append>
+                                <template v-if="item.is_vip" #append>
                                     <v-chip color="accent" variant="flat" size="x-small" prepend-icon="mdi-star">VIP</v-chip>
                                 </template>
                             </v-list-item>
@@ -381,22 +385,38 @@ function submit() {
                                 :error-messages="form.errors.nightly_rate"
                             />
                         </v-col>
-                        <v-col cols="12" sm="6">
-                            <v-text-field
-                                v-model="form.paid_amount"
-                                label="Anticipo pagado"
-                                type="number"
-                                inputmode="decimal"
-                                min="0"
-                                step="0.01"
-                                prefix="$"
-                                suffix="MXN"
-                                hint="Déjalo vacío si aún no pagan."
-                                persistent-hint
-                                :error-messages="form.errors.paid_amount"
-                            />
-                        </v-col>
+                        <template v-if="!isEditing">
+                            <v-col cols="12" sm="6">
+                                <v-text-field
+                                    v-model="form.paid_amount"
+                                    label="Anticipo pagado"
+                                    type="number"
+                                    inputmode="decimal"
+                                    min="0"
+                                    step="0.01"
+                                    prefix="$"
+                                    suffix="MXN"
+                                    hint="Déjalo vacío si aún no pagan."
+                                    persistent-hint
+                                    :error-messages="form.errors.paid_amount"
+                                />
+                            </v-col>
+                            <v-col v-if="paidAmount > 0" cols="12" sm="6">
+                                <v-select
+                                    v-model="form.payment_method"
+                                    :items="paymentMethods"
+                                    item-title="label"
+                                    item-value="value"
+                                    label="¿Cómo pagó el anticipo?"
+                                    :error-messages="form.errors.payment_method"
+                                />
+                            </v-col>
+                        </template>
                     </v-row>
+                    <v-alert v-if="isEditing" type="info" variant="tonal" density="comfortable" class="mt-3">
+                        Los pagos se registran desde el detalle de la reserva.
+                        Pagado hasta ahora: {{ formatMoney(paidAmount) }}.
+                    </v-alert>
 
                     <v-card variant="tonal" color="secondary" class="pa-4 mt-4" aria-live="polite">
                         <div class="d-flex justify-space-between text-body-large">

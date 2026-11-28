@@ -6,6 +6,7 @@ import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
 import LinkBtn from '../../../Components/LinkBtn.vue';
 import ReservationCalendar from '../../../Components/ReservationCalendar.vue';
 import ReservationDetailDialog from '../../../Components/ReservationDetailDialog.vue';
+import PaymentFormDialog from '../../../Components/PaymentFormDialog.vue';
 import ReservationFormDialog from '../../../Components/ReservationFormDialog.vue';
 import { addDays, formatDay } from '../../../utils/dates';
 import { formatMoney } from '../../../utils/format';
@@ -21,6 +22,8 @@ const props = defineProps({
     pagination: { type: Object, required: true },
     statuses: { type: Array, required: true },
     sources: { type: Array, required: true },
+    paymentMethods: { type: Array, required: true },
+    paymentTypes: { type: Array, required: true },
     filters: { type: Object, required: true },
 });
 
@@ -214,6 +217,34 @@ function confirmTransition() {
             },
         },
     );
+}
+
+// Payments and refunds of the reservation shown in the detail.
+const paymentFormOpen = ref(false);
+
+function openPaymentForm() {
+    paymentFormOpen.value = true;
+}
+
+const deletePaymentOpen = ref(false);
+const deletingPayment = ref(null);
+const deletingPaymentBusy = ref(false);
+
+function askDeletePayment(payment) {
+    deletingPayment.value = payment;
+    deletePaymentOpen.value = true;
+}
+
+function confirmDeletePayment() {
+    deletingPaymentBusy.value = true;
+
+    router.delete(`/app/payments/${deletingPayment.value.id}`, {
+        preserveScroll: true,
+        onFinish: () => {
+            deletingPaymentBusy.value = false;
+            deletePaymentOpen.value = false;
+        },
+    });
 }
 
 // The next step of the stay, offered as a one-click button in the list.
@@ -468,6 +499,7 @@ const quickActions = {
             :reservation="editingReservation"
             :prefill="prefill"
             :sources="sources"
+            :payment-methods="paymentMethods"
             :today="today"
         />
         <ReservationDetailDialog
@@ -475,6 +507,21 @@ const quickActions = {
             :reservation="detailReservation"
             @edit="openEdit"
             @transition="askTransition"
+            @register-payment="openPaymentForm"
+            @delete-payment="askDeletePayment"
+        />
+        <PaymentFormDialog
+            v-model="paymentFormOpen"
+            :reservation="detailReservation"
+            :methods="paymentMethods"
+            :types="paymentTypes"
+        />
+        <ConfirmDialog
+            v-model="deletePaymentOpen"
+            title="¿Eliminar este movimiento?"
+            :message="`Vas a eliminar ${deletingPayment?.type_label?.toLowerCase() ?? 'el movimiento'} de ${formatMoney(deletingPayment?.amount ?? 0)}. El saldo de la reserva se recalculará. Úsalo solo si se capturó por error.`"
+            :loading="deletingPaymentBusy"
+            @confirm="confirmDeletePayment"
         />
 
         <ConfirmDialog
