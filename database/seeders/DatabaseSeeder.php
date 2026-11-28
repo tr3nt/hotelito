@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Enums\DocumentType;
 use App\Enums\RoomStatus;
 use App\Enums\UserRole;
+use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Room;
 use App\Models\RoomType;
@@ -43,6 +45,169 @@ class DatabaseSeeder extends Seeder
 
         $this->seedPosadaRooms($posada);
         $this->seedCasaRooms($casa);
+
+        $this->seedPosadaGuests($posada);
+        $this->seedCasaGuests($casa);
+    }
+
+    private function seedPosadaGuests(Hotel $hotel): void
+    {
+        $guests = [
+            [
+                'first_name' => 'Ana Sofía',
+                'last_name' => 'Ramírez Cruz',
+                'email' => 'ana.ramirez@example.com',
+                'phone' => '55 4821 7390',
+                'document_type' => DocumentType::Ine,
+                'document_number' => '1234567890123',
+                'city' => 'Ciudad de México',
+                'is_vip' => true,
+                'notes' => 'Viene cada Semana Santa. Prefiere habitación en planta baja y es alérgica a las plumas.',
+            ],
+            [
+                'first_name' => 'Jorge Luis',
+                'last_name' => 'Treviño Garza',
+                'email' => 'jorge.trevino@example.com',
+                'phone' => '81 1534 9028',
+                'document_type' => DocumentType::DriversLicense,
+                'document_number' => 'NLE48210937',
+                'city' => 'Monterrey',
+                'is_vip' => true,
+                'notes' => 'Llega en fin de semana con su familia. Siempre pide una cama extra y estacionamiento.',
+            ],
+            [
+                'first_name' => 'Mariana',
+                'last_name' => 'López Hernández',
+                'email' => 'mariana.lopez@example.com',
+                'phone' => '33 2750 4416',
+                'document_type' => DocumentType::Ine,
+                'document_number' => '9876543210987',
+                'city' => 'Guadalajara',
+                'is_vip' => false,
+                'notes' => null,
+            ],
+            [
+                'first_name' => 'Ricardo',
+                'last_name' => 'Medina Ortiz',
+                'email' => null,
+                'phone' => '55 3092 1175',
+                'document_type' => DocumentType::Ine,
+                'document_number' => '4567891230456',
+                'city' => 'Ciudad de México',
+                'is_vip' => false,
+                'notes' => 'Prefiere habitación tranquila, lejos de la calle.',
+            ],
+            [
+                'first_name' => 'Fernanda',
+                'last_name' => 'Villaseñor Díaz',
+                'email' => 'fer.villasenor@example.com',
+                'phone' => '33 1846 6021',
+                'document_type' => null,
+                'document_number' => null,
+                'city' => 'Guadalajara',
+                'is_vip' => false,
+                'notes' => 'Viaja con su perro pequeño.',
+            ],
+            [
+                'first_name' => 'Héctor',
+                'last_name' => 'Salinas Pérez',
+                'email' => 'hector.salinas@example.com',
+                'phone' => '81 9023 5547',
+                'document_type' => DocumentType::Ine,
+                'document_number' => '3216549870321',
+                'city' => 'Monterrey',
+                'is_vip' => false,
+                'notes' => null,
+            ],
+        ];
+
+        foreach ($guests as $attributes) {
+            $this->createGuest($hotel, $attributes);
+        }
+    }
+
+    private function seedCasaGuests(Hotel $hotel): void
+    {
+        $guests = [
+            [
+                'first_name' => 'Emily',
+                'last_name' => 'Carter',
+                'email' => 'emily.carter@example.com',
+                'phone' => '+1 512 555 0148',
+                'document_type' => DocumentType::Passport,
+                'document_number' => '563218904',
+                'country' => 'Estados Unidos',
+                'city' => 'Austin',
+                'is_vip' => true,
+                'notes' => 'Habla poco español. Le gusta el desayuno vegetariano y la Master Suite.',
+            ],
+            [
+                'first_name' => 'Jean-Luc',
+                'last_name' => 'Moreau',
+                'email' => 'jl.moreau@example.com',
+                'phone' => '+33 6 12 34 56 78',
+                'document_type' => DocumentType::Passport,
+                'document_number' => '19AB45678',
+                'country' => 'Francia',
+                'city' => 'Lyon',
+                'is_vip' => false,
+                'notes' => 'Aficionado al vino. Preguntar por recomendaciones de viñedos.',
+            ],
+            [
+                'first_name' => 'Valeria',
+                'last_name' => 'Ortega Sánchez',
+                'email' => 'valeria.ortega@example.com',
+                'phone' => '442 215 8830',
+                'document_type' => DocumentType::Ine,
+                'document_number' => '7418529630741',
+                'city' => 'Querétaro',
+                'is_vip' => true,
+                'notes' => 'Celebra su aniversario cada año. Dejar flores y una botella de vino espumoso.',
+            ],
+            [
+                'first_name' => 'Diego',
+                'last_name' => 'Fuentes Rangel',
+                'email' => 'diego.fuentes@example.com',
+                'phone' => '55 7264 0913',
+                'document_type' => DocumentType::DriversLicense,
+                'document_number' => 'CDMX70215648',
+                'city' => 'Ciudad de México',
+                'is_vip' => false,
+                'notes' => null,
+            ],
+            [
+                'first_name' => 'Hannah',
+                'last_name' => 'Müller',
+                'email' => 'hannah.mueller@example.com',
+                'phone' => '+49 151 2345 6789',
+                'document_type' => DocumentType::Passport,
+                'document_number' => 'C01X00T47',
+                'country' => 'Alemania',
+                'city' => 'Múnich',
+                'is_vip' => false,
+                'notes' => 'Viaja sola. Prefiere habitación con luz natural.',
+            ],
+        ];
+
+        foreach ($guests as $attributes) {
+            $this->createGuest($hotel, $attributes);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function createGuest(Hotel $hotel, array $attributes): void
+    {
+        $alreadyExists = Guest::query()
+            ->where('hotel_id', $hotel->id)
+            ->where('first_name', $attributes['first_name'])
+            ->where('last_name', $attributes['last_name'])
+            ->exists();
+
+        if (! $alreadyExists) {
+            Guest::factory()->for($hotel)->create($attributes);
+        }
     }
 
     private function seedPosadaRooms(Hotel $hotel): void

@@ -16,3 +16,33 @@ export function formatMoney(amount) {
 export function formatNightlyRate(amount) {
     return `${formatMoney(amount)} / noche`;
 }
+
+/**
+ * Builds a WhatsApp chat link from a phone number, ignoring every non-numeric character.
+ * Ten-digit numbers are treated as Mexican and get the 52 country code. Returns null if the number is too short.
+ */
+export function whatsappUrl(phone) {
+    const digits = String(phone ?? '').replace(/\D/g, '');
+
+    if (digits.length < 10) {
+        return null;
+    }
+
+    return `https://wa.me/${digits.length === 10 ? `52${digits}` : digits}`;
+}
+
+/**
+ * Formats an ISO date as DD/MM/AAAA in the hotel's regional format.
+ */
+export function formatDate(isoDate) {
+    if (!isoDate) {
+        return '';
+    }
+
+    return new Intl.DateTimeFormat('es-MX', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'America/Mexico_City',
+    }).format(new Date(isoDate));
+}

@@ -27,6 +27,14 @@ const roomsDetail = computed(() => {
     ].join(' · ');
 });
 
+const guestsDetail = computed(() => {
+    if (props.stats.registered_guests === 0) {
+        return 'Aún no has registrado huéspedes';
+    }
+
+    return props.stats.vip_guests === 1 ? '1 es VIP' : `${props.stats.vip_guests} son VIP`;
+});
+
 const kpis = computed(() => [
     {
         title: 'Habitaciones activas',
@@ -50,6 +58,7 @@ const kpis = computed(() => [
     {
         title: 'Huéspedes registrados',
         value: String(props.stats.registered_guests),
+        detail: guestsDetail.value,
         icon: 'mdi-account-group-outline',
         color: 'info',
     },

@@ -28,7 +28,13 @@ const navItems = computed(() => [
         soon: false,
     },
     { title: 'Calendario / Reservas', icon: 'mdi-calendar-month-outline', soon: true },
-    { title: 'Huéspedes', icon: 'mdi-account-group-outline', soon: true },
+    {
+        title: 'Huéspedes',
+        icon: 'mdi-account-group-outline',
+        href: '/app/guests',
+        active: page.url.startsWith('/app/guests'),
+        soon: false,
+    },
 ]);
 
 function logout() {

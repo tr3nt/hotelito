@@ -12,4 +12,10 @@ return [
         'maintenance' => 'Mantenimiento',
         'out_of_service' => 'Fuera de servicio',
     ],
+    'document_type' => [
+        'ine' => 'INE / IFE',
+        'passport' => 'Pasaporte',
+        'drivers_license' => 'Licencia de conducir',
+        'other' => 'Otro',
+    ],
 ];
