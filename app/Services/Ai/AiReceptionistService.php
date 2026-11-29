@@ -37,12 +37,14 @@ class AiReceptionistService
      * Answer a message and return the assistant's final reply.
      *
      * `$externalMessageId` is the id the channel gave the message (a WhatsApp "wamid"), stored with it.
-     * `$user` is the team member writing in the panel, so the internal assistant knows who it is helping.
+     * `$user` is the team member writing in the panel, so the internal assistant knows who it is helping and
+     * its tools can check that person's permissions. It is null for channels without a signed-in person (WhatsApp).
+     * `$canNavigate` is false on screens that cannot follow a `navigate` client action.
      *
      * @throws OpenRouterException When the AI provider is not configured or cannot answer. Nothing is stored in that case.
      * @throws ValidationException When the conversation is already being answered.
      */
-    public function reply(AiConversation $conversation, string $text, ?string $externalMessageId = null, ?User $user = null): AiMessage
+    public function reply(AiConversation $conversation, string $text, ?string $externalMessageId = null, ?User $user = null, bool $canNavigate = true): AiReply
     {
         if (! $this->client->isConfigured()) {
             throw OpenRouterException::notConfigured();
@@ -56,19 +58,19 @@ class AiReceptionistService
         }
 
         try {
-            return $this->run($conversation, $text, $externalMessageId, $user);
+            return $this->run($conversation, $text, $externalMessageId, new AiToolContext($user, $canNavigate));
         } finally {
             $lock->release();
         }
     }
 
-    private function run(AiConversation $conversation, string $text, ?string $externalMessageId, ?User $user): AiMessage
+    private function run(AiConversation $conversation, string $text, ?string $externalMessageId, AiToolContext $context): AiReply
     {
         $userMessage = $conversation->addMessage(AiMessageRole::User, [
             'content' => $text,
             'external_message_id' => $externalMessageId,
         ]);
-        $systemMessage = ['role' => 'system', 'content' => $this->systemPrompt->build($conversation, $user)];
+        $systemMessage = ['role' => 'system', 'content' => $this->systemPrompt->build($conversation, $context->user)];
         $toolDefinitions = $this->tools->definitions($conversation);
         $stepsAfterUser = 0;
 
@@ -82,9 +84,11 @@ class AiReceptionistService
                 );
 
                 if ($reply['tool_calls'] === [] || $isLastRound) {
-                    return $conversation->addMessage(AiMessageRole::Assistant, [
+                    $message = $conversation->addMessage(AiMessageRole::Assistant, [
                         'content' => filled($reply['content']) ? $reply['content'] : $this->fallbackReply($conversation),
                     ]);
+
+                    return new AiReply($message, $context->clientActions);
                 }
 
                 $conversation->addMessage(AiMessageRole::Assistant, [
@@ -98,6 +102,7 @@ class AiReceptionistService
                         $conversation,
                         $toolCall['function']['name'],
                         $toolCall['function']['arguments'],
+                        $context,
                     );
 
                     $conversation->addMessage(AiMessageRole::Tool, [

@@ -7,12 +7,14 @@ namespace Tests\Feature;
 use App\Enums\AiConversationChannel;
 use App\Enums\AiConversationStatus;
 use App\Enums\AiMessageRole;
+use App\Enums\HotelReportType;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
 use App\Enums\SupplyCategory;
 use App\Enums\SupplyStatus;
 use App\Enums\UserRole;
+use App\Mail\HotelReportMail;
 use App\Models\AiConversation;
 use App\Models\AiMessage;
 use App\Models\Guest;
@@ -23,15 +25,19 @@ use App\Models\RoomType;
 use App\Models\Supply;
 use App\Models\User;
 use App\Services\Ai\AiReceptionistService;
+use App\Services\Ai\AiToolContext;
 use App\Services\Ai\AiTools;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\TestCase;
 
 class AiReceptionistTest extends TestCase
@@ -246,7 +252,7 @@ class AiReceptionistTest extends TestCase
             $this->assertSame('system', $system['role']);
             $this->assertSame('user', $data['messages'][1]['role']);
             $this->assertSame(
-                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary'],
+                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'navigate_to_section', 'send_report_email'],
                 array_column(array_column($data['tools'], 'function'), 'name'),
             );
 
@@ -1640,6 +1646,8 @@ class AiReceptionistTest extends TestCase
             'search_guests' => ['search_guests', ['query' => 'Marta']],
             'check_supplies' => ['check_supplies', []],
             'get_today_summary' => ['get_today_summary', []],
+            'navigate_to_section' => ['navigate_to_section', ['section' => 'dashboard']],
+            'send_report_email' => ['send_report_email', ['recipient_email' => 'marta@example.com', 'report_type' => 'low_supplies']],
         ];
     }
 
@@ -1666,5 +1674,485 @@ class AiReceptionistTest extends TestCase
 
         $this->assertFalse($result['ok']);
         $this->assertSame(AiConversationStatus::Active, $conversation->fresh()->status);
+    }
+
+    // Internal assistant: opening sections and emailing reports
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function runToolAs(?User $user, AiConversation $conversation, string $tool, array $arguments, bool $canNavigate = true): array
+    {
+        return app(AiTools::class)->execute($conversation, $tool, json_encode($arguments), new AiToolContext($user, $canNavigate));
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function sections(): array
+    {
+        return [
+            'dashboard' => ['dashboard', '/app/dashboard', 'Inicio'],
+            'reservations' => ['reservations', '/app/reservations', 'Reservas'],
+            'rooms' => ['rooms', '/app/rooms', 'Habitaciones'],
+            'room_types' => ['room_types', '/app/room-types', 'Tipos de habitación'],
+            'seasonal_rates' => ['seasonal_rates', '/app/seasonal-rates', 'Temporadas'],
+            'guests' => ['guests', '/app/guests', 'Huéspedes'],
+            'payments' => ['payments', '/app/payments', 'Caja / Finanzas'],
+            'expenses' => ['expenses', '/app/expenses', 'Gastos'],
+            'balance' => ['balance', '/app/balance', 'Balance'],
+            'staff' => ['staff', '/app/staff', 'Personal'],
+            'housekeeping' => ['housekeeping', '/app/housekeeping', 'Limpieza'],
+            'supplies' => ['supplies', '/app/housekeeping?tab=supplies', 'Insumos'],
+            'team' => ['team', '/app/team', 'Equipo'],
+            'settings' => ['settings', '/app/settings', 'Configuración'],
+        ];
+    }
+
+    #[DataProvider('sections')]
+    public function test_the_owner_can_open_every_section_of_the_allowlist(string $section, string $url, string $label): void
+    {
+        $result = $this->runToolAs($this->owner, $this->conversation(), 'navigate_to_section', ['section' => $section]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame($url, $result['url']);
+        $this->assertSame($label, $result['label']);
+    }
+
+    /**
+     * The sections each role may open: the same ones the routes allow.
+     *
+     * @return array<string, array{UserRole, list<string>}>
+     */
+    public static function sectionsByRole(): array
+    {
+        $everyone = ['housekeeping', 'supplies'];
+        $frontDesk = ['dashboard', 'reservations', 'rooms', 'room_types', 'seasonal_rates', 'guests', 'payments', ...$everyone];
+
+        return [
+            'manager' => [UserRole::Manager, [...$frontDesk, 'expenses', 'balance', 'staff']],
+            'receptionist' => [UserRole::Receptionist, $frontDesk],
+            'housekeeping' => [UserRole::Housekeeping, $everyone],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $allowed
+     */
+    #[DataProvider('sectionsByRole')]
+    public function test_each_role_can_only_open_the_sections_it_has_permission_for(UserRole $role, array $allowed): void
+    {
+        $user = User::factory()->for($this->hotelA)->role($role)->create();
+        $conversation = $this->conversation();
+
+        foreach (array_column(self::sections(), 0) as $section) {
+            $result = $this->runToolAs($user, $conversation, 'navigate_to_section', ['section' => $section]);
+
+            $this->assertSame(in_array($section, $allowed, true), $result['ok'], "{$role->value} opening {$section}");
+
+            if (! $result['ok']) {
+                $this->assertSame('No tienes permiso para acceder a esa sección.', $result['error']);
+            }
+        }
+    }
+
+    public function test_navigating_returns_the_client_action_to_the_widget_and_shows_a_chip(): void
+    {
+        $this->fakeReplies([
+            $this->toolReply('navigate_to_section', ['section' => 'reservations']),
+            $this->textReply('Listo, abrí Reservas.'),
+            $this->textReply('Con gusto.'),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Llévame a reservas'])
+            ->assertOk()
+            ->assertJsonPath('error', null)
+            ->assertJsonPath('client_actions', [['type' => 'navigate', 'url' => '/app/reservations', 'label' => 'Reservas']])
+            ->assertJsonPath('conversation.timeline.1.type', 'action')
+            ->assertJsonPath('conversation.timeline.1.label', 'Abrió Reservas')
+            ->assertJsonPath('conversation.timeline.1.tone', 'success')
+            ->assertJsonPath('conversation.timeline.2.content', 'Listo, abrí Reservas.');
+
+        // A later message that opens nothing carries no action, so reloading the chat never navigates again.
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Gracias'])
+            ->assertOk()
+            ->assertJsonPath('client_actions', []);
+
+        $this->actingAs($this->receptionist)
+            ->getJson(route('app.ai-receptionist.widget.show'))
+            ->assertJsonMissingPath('client_actions');
+    }
+
+    #[DataProvider('forbiddenSectionsForReceptionist')]
+    public function test_a_receptionist_asking_for_a_restricted_section_gets_no_navigation(string $section): void
+    {
+        $this->fakeReplies([
+            $this->toolReply('navigate_to_section', ['section' => $section]),
+            $this->textReply('No tienes permiso para esa sección.'),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Llévame ahí'])
+            ->assertOk()
+            ->assertJsonPath('client_actions', [])
+            ->assertJsonPath('conversation.timeline.1.label', 'No pudo abrir la sección')
+            ->assertJsonPath('conversation.timeline.1.tone', 'warning');
+
+        $tool = AiMessage::query()->where('role', AiMessageRole::Tool)->firstOrFail();
+        $this->assertSame(
+            ['ok' => false, 'error' => 'No tienes permiso para acceder a esa sección.'],
+            json_decode((string) $tool->content, true),
+        );
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function forbiddenSectionsForReceptionist(): array
+    {
+        return [
+            'settings' => ['settings'],
+            'balance' => ['balance'],
+            'expenses' => ['expenses'],
+            'staff' => ['staff'],
+            'team' => ['team'],
+        ];
+    }
+
+    public function test_navigation_only_accepts_keys_of_the_allowlist(): void
+    {
+        $conversation = $this->conversation();
+
+        foreach (['/app/settings', 'https://example.com', 'ai_receptionist', '', 'SETTINGS'] as $section) {
+            $result = $this->runToolAs($this->owner, $conversation, 'navigate_to_section', ['section' => $section]);
+
+            $this->assertFalse($result['ok'], "section {$section}");
+        }
+
+        $this->assertFalse($this->runToolAs($this->owner, $conversation, 'navigate_to_section', [])['ok']);
+    }
+
+    public function test_navigation_needs_a_signed_in_member_of_the_conversations_hotel(): void
+    {
+        $conversation = $this->conversation();
+
+        $withoutUser = $this->runToolAs(null, $conversation, 'navigate_to_section', ['section' => 'dashboard']);
+        $otherHotel = $this->runToolAs($this->ownerB, $conversation, 'navigate_to_section', ['section' => 'dashboard']);
+
+        $this->assertSame('No tienes permiso para acceder a esa sección.', $withoutUser['error']);
+        $this->assertSame('No tienes permiso para acceder a esa sección.', $otherHotel['error']);
+    }
+
+    public function test_the_assistant_page_cannot_follow_navigation_so_it_does_not_pretend_to(): void
+    {
+        $result = $this->runToolAs($this->owner, $this->conversation(), 'navigate_to_section', ['section' => 'rooms'], canNavigate: false);
+
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString('menú lateral', $result['error']);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $toolCalls
+     * @return array<string, mixed>
+     */
+    private function toolCallsReply(array $toolCalls): array
+    {
+        return ['choices' => [['message' => [
+            'role' => 'assistant',
+            'content' => null,
+            'tool_calls' => array_map(
+                fn (array $call, int $index): array => ['id' => 'call_'.($index + 1), 'type' => 'function', 'function' => ['name' => $call['name'], 'arguments' => json_encode($call['arguments'])]],
+                $toolCalls,
+                array_keys($toolCalls),
+            ),
+        ]]]];
+    }
+
+    private function suppliesOfBothHotels(): void
+    {
+        Supply::factory()->for($this->hotelA)->withStatus(SupplyStatus::OutOfStock)->create(['name' => 'Shampoo', 'category' => SupplyCategory::Bathroom, 'notes' => 'Pedir a Dalinde']);
+        Supply::factory()->for($this->hotelA)->withStatus(SupplyStatus::Low)->create(['name' => 'Toallas blancas', 'category' => SupplyCategory::Linens]);
+        Supply::factory()->for($this->hotelA)->withStatus(SupplyStatus::Sufficient)->create(['name' => 'Jabón de manos']);
+        Supply::factory()->for($this->hotelA)->inactive()->withStatus(SupplyStatus::OutOfStock)->create(['name' => 'Insumo retirado']);
+        Supply::factory()->for($this->hotelB)->withStatus(SupplyStatus::OutOfStock)->create(['name' => 'Insumo SECRETO de B']);
+    }
+
+    public function test_the_low_supplies_report_is_emailed_with_only_the_missing_supplies_of_the_hotel(): void
+    {
+        Mail::fake();
+        $this->suppliesOfBothHotels();
+        $this->fakeReplies([
+            $this->toolReply('send_report_email', ['recipient_email' => 'gerencia@example.com', 'report_type' => 'low_supplies']),
+            $this->textReply('Listo, te lo envié.'),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Mándame los insumos a gerencia@example.com'])
+            ->assertOk()
+            ->assertJsonPath('error', null)
+            ->assertJsonPath('client_actions', [])
+            ->assertJsonPath('conversation.timeline.1.label', 'Envió reporte por correo')
+            ->assertJsonPath('conversation.timeline.1.tone', 'success');
+
+        Mail::assertSentCount(1);
+        Mail::assertSent(HotelReportMail::class, function (HotelReportMail $mail): bool {
+            $html = $mail->render();
+
+            $this->assertTrue($mail->hasTo('gerencia@example.com'));
+            $this->assertSame(HotelReportType::LowSupplies, $mail->type);
+            $this->assertSame('Insumos agotados y por terminarse de Posada Los Arcos (28/11/2026)', $mail->envelope()->subject);
+
+            foreach (['Posada Los Arcos', '28/11/2026', $this->receptionist->name, 'Recepcionista', 'Agotados', 'Shampoo', 'Pedir a Dalinde', 'Por terminarse', 'Toallas blancas'] as $expected) {
+                $this->assertStringContainsString($expected, $html);
+            }
+
+            foreach (['Jabón de manos', 'Insumo retirado', 'SECRETO'] as $unexpected) {
+                $this->assertStringNotContainsString($unexpected, $html);
+            }
+
+            return true;
+        });
+    }
+
+    public function test_the_low_supplies_report_says_so_when_everything_is_sufficient(): void
+    {
+        Mail::fake();
+        Supply::factory()->for($this->hotelA)->withStatus(SupplyStatus::Sufficient)->create(['name' => 'Jabón de manos']);
+        Supply::factory()->for($this->hotelB)->withStatus(SupplyStatus::OutOfStock)->create(['name' => 'Insumo SECRETO de B']);
+
+        $result = $this->runToolAs($this->receptionist, $this->conversation(), 'send_report_email', ['recipient_email' => 'gerencia@example.com', 'report_type' => 'low_supplies']);
+
+        $this->assertTrue($result['ok']);
+        Mail::assertSent(HotelReportMail::class, function (HotelReportMail $mail): bool {
+            $html = $mail->render();
+
+            $this->assertStringContainsString('Todos los insumos están suficientes', $html);
+            $this->assertStringNotContainsString('Jabón de manos', $html);
+            $this->assertStringNotContainsString('SECRETO', $html);
+
+            return true;
+        });
+    }
+
+    public function test_a_receptionist_cannot_email_the_monthly_balance(): void
+    {
+        Mail::fake();
+        $this->fakeReplies([
+            $this->toolReply('send_report_email', ['recipient_email' => 'gerencia@example.com', 'report_type' => 'monthly_balance']),
+            $this->textReply('No tienes permiso para ese reporte.'),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Mándame el balance del mes'])
+            ->assertOk()
+            ->assertJsonPath('conversation.timeline.1.label', 'No pudo enviar el reporte')
+            ->assertJsonPath('conversation.timeline.1.tone', 'warning');
+
+        Mail::assertNothingSent();
+        $tool = AiMessage::query()->where('role', AiMessageRole::Tool)->firstOrFail();
+        $this->assertFalse(json_decode((string) $tool->content, true)['ok']);
+        $this->assertStringContainsString('No tienes permiso para enviar el reporte «Balance del mes»', json_decode((string) $tool->content, true)['error']);
+    }
+
+    public function test_the_owner_and_the_manager_can_email_the_monthly_balance(): void
+    {
+        Mail::fake();
+
+        foreach ([$this->owner, $this->manager] as $user) {
+            $result = $this->runToolAs($user, $this->conversation(), 'send_report_email', ['recipient_email' => 'contador@example.com', 'report_type' => 'monthly_balance']);
+
+            $this->assertTrue($result['ok'], $user->role->value);
+        }
+
+        Mail::assertSentCount(2);
+        Mail::assertSent(HotelReportMail::class, function (HotelReportMail $mail): bool {
+            $html = $mail->render();
+
+            foreach (['Balance del mes', 'Del 01/11/2026 al 28/11/2026', 'Ingresos cobrados', 'Pagos al personal', 'Gastos operativos', 'Utilidad estimada'] as $expected) {
+                $this->assertStringContainsString($expected, $html);
+            }
+
+            return true;
+        });
+    }
+
+    #[DataProvider('frontDeskReports')]
+    public function test_the_front_desk_reports_render_with_the_hotels_data(string $reportType, string $expectedText): void
+    {
+        Mail::fake();
+        $this->operatingDay();
+        $this->suppliesOfBothHotels();
+
+        $result = $this->runToolAs($this->receptionist, $this->conversation(), 'send_report_email', ['recipient_email' => 'gerencia@example.com', 'report_type' => $reportType]);
+
+        $this->assertTrue($result['ok']);
+        Mail::assertSent(HotelReportMail::class, function (HotelReportMail $mail) use ($expectedText): bool {
+            $html = $mail->render();
+
+            $this->assertStringContainsString($expectedText, $html);
+            $this->assertStringContainsString('Posada Los Arcos', $html);
+            $this->assertStringNotContainsString('SECRETO', $html);
+
+            // Every translated placeholder was filled in.
+            foreach ([':guest', ':date', ':count', ':user'] as $placeholder) {
+                $this->assertStringNotContainsString($placeholder, $html);
+            }
+
+            return true;
+        });
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function frontDeskReports(): array
+    {
+        return [
+            'today_summary' => ['today_summary', 'Llegadas de hoy'],
+            'rooms_status' => ['rooms_status', 'Ocupadas'],
+        ];
+    }
+
+    public function test_only_one_report_email_goes_out_per_message(): void
+    {
+        Mail::fake();
+        Http::fake(['openrouter.ai/*' => Http::sequence()
+            ->push($this->toolCallsReply([
+                ['name' => 'send_report_email', 'arguments' => ['recipient_email' => 'uno@example.com', 'report_type' => 'low_supplies']],
+                ['name' => 'send_report_email', 'arguments' => ['recipient_email' => 'dos@example.com', 'report_type' => 'today_summary']],
+            ]))
+            ->push($this->toolReply('send_report_email', ['recipient_email' => 'tres@example.com', 'report_type' => 'rooms_status'], 'call_3'))
+            ->push($this->textReply('Solo envié el primero.'))
+            ->push($this->toolReply('send_report_email', ['recipient_email' => 'cuatro@example.com', 'report_type' => 'rooms_status']))
+            ->push($this->textReply('Enviado.')),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Mándame todo'])
+            ->assertOk();
+
+        Mail::assertSentCount(1);
+        Mail::assertSent(HotelReportMail::class, fn (HotelReportMail $mail): bool => $mail->hasTo('uno@example.com'));
+
+        $results = AiMessage::query()->where('role', AiMessageRole::Tool)->orderBy('id')->get()
+            ->map(fn (AiMessage $message): array => json_decode((string) $message->content, true));
+        $this->assertSame([true, false, false], $results->pluck('ok')->all());
+        $this->assertStringContainsString('Ya se envió un reporte', $results[1]['error']);
+
+        // A new message of the user is a new allowance.
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Y ahora las habitaciones'])
+            ->assertOk();
+
+        Mail::assertSentCount(2);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function invalidReportArguments(): array
+    {
+        return [
+            'not an email' => [['recipient_email' => 'no-es-un-correo', 'report_type' => 'low_supplies']],
+            'missing domain' => [['recipient_email' => 'gerencia@', 'report_type' => 'low_supplies']],
+            'several addresses' => [['recipient_email' => 'a@example.com, b@example.com', 'report_type' => 'low_supplies']],
+            'header injection' => [['recipient_email' => "a@example.com\nBcc: b@example.com", 'report_type' => 'low_supplies']],
+            'missing email' => [['report_type' => 'low_supplies']],
+            'free text report' => [['recipient_email' => 'gerencia@example.com', 'report_type' => 'Hola, haz clic aquí']],
+            'unknown report' => [['recipient_email' => 'gerencia@example.com', 'report_type' => 'guests_list']],
+            'missing report' => [['recipient_email' => 'gerencia@example.com']],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    #[DataProvider('invalidReportArguments')]
+    public function test_invalid_report_requests_send_nothing(array $arguments): void
+    {
+        Mail::fake();
+
+        $result = $this->runToolAs($this->owner, $this->conversation(), 'send_report_email', $arguments);
+
+        $this->assertFalse($result['ok']);
+        Mail::assertNothingSent();
+    }
+
+    public function test_reports_cannot_be_sent_without_a_member_of_the_conversations_hotel(): void
+    {
+        Mail::fake();
+        $conversation = $this->conversation();
+        $arguments = ['recipient_email' => 'gerencia@example.com', 'report_type' => 'low_supplies'];
+
+        $this->assertFalse($this->runToolAs(null, $conversation, 'send_report_email', $arguments)['ok']);
+        $this->assertFalse($this->runToolAs($this->ownerB, $conversation, 'send_report_email', $arguments)['ok']);
+        $this->assertFalse($this->runToolAs($this->housekeeper, $conversation, 'send_report_email', $arguments)['ok']);
+
+        Mail::assertNothingSent();
+    }
+
+    public function test_a_mail_server_failure_is_logged_and_reported_to_the_model_without_breaking_the_chat(): void
+    {
+        Log::spy();
+        Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('Connection could not be established with host smtp.example.com'));
+        $this->fakeReplies([
+            $this->toolReply('send_report_email', ['recipient_email' => 'gerencia@example.com', 'report_type' => 'low_supplies']),
+            $this->textReply('No pude enviar el correo, inténtalo más tarde.'),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Mándame los insumos'])
+            ->assertOk()
+            ->assertJsonPath('error', null)
+            ->assertJsonPath('conversation.timeline.1.label', 'No pudo enviar el reporte')
+            ->assertJsonPath('conversation.timeline.2.content', 'No pude enviar el correo, inténtalo más tarde.');
+
+        Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => $context['hotel_id'] === $this->hotelA->id
+            && $context['report_type'] === 'low_supplies'
+            && $context['exception'] instanceof RuntimeException
+            && ! in_array('gerencia@example.com', $context, true));
+
+        $tool = AiMessage::query()->where('role', AiMessageRole::Tool)->firstOrFail();
+        $this->assertStringContainsString('No se pudo enviar el correo', json_decode((string) $tool->content, true)['error']);
+    }
+
+    public function test_the_prompt_gives_the_email_of_the_member_and_explains_the_new_tools(): void
+    {
+        $this->fakeReplies([$this->textReply('Hola')]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola'])
+            ->assertOk();
+
+        Http::assertSent(function (Request $request): bool {
+            $system = $request->data()['messages'][0]['content'];
+
+            $this->assertStringContainsString('Su correo es '.$this->receptionist->email, $system);
+            $this->assertStringContainsString('navigate_to_section', $system);
+            $this->assertStringContainsString('send_report_email', $system);
+
+            return true;
+        });
+    }
+
+    public function test_the_new_tools_have_enums_with_every_section_and_report(): void
+    {
+        $this->fakeReplies([$this->textReply('Hola')]);
+        $this->sendMessage($this->owner, $this->conversation(), 'Hola');
+
+        Http::assertSent(function (Request $request): bool {
+            $tools = collect($request->data()['tools'])->keyBy('function.name');
+
+            $this->assertSame(array_column(self::sections(), 0), $tools['navigate_to_section']['function']['parameters']['properties']['section']['enum']);
+            $this->assertSame(
+                ['low_supplies', 'today_summary', 'rooms_status', 'monthly_balance'],
+                $tools['send_report_email']['function']['parameters']['properties']['report_type']['enum'],
+            );
+
+            return true;
+        });
     }
 }

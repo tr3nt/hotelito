@@ -111,4 +111,10 @@ return [
         'low' => 'Por terminarse',
         'out_of_stock' => 'Agotado',
     ],
+    'hotel_report_type' => [
+        'low_supplies' => 'Insumos agotados y por terminarse',
+        'today_summary' => 'Resumen de hoy',
+        'rooms_status' => 'Estado de las habitaciones',
+        'monthly_balance' => 'Balance del mes',
+    ],
 ];

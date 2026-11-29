@@ -145,7 +145,7 @@ class ProcessIncomingWhatsAppMessageJob implements ShouldQueue
             return;
         }
 
-        $reply = $receptionist->reply($conversation, trim((string) $this->textBody), $this->externalMessageId);
+        $reply = $receptionist->reply($conversation, trim((string) $this->textBody), $this->externalMessageId)->message;
 
         $this->deliver($hotel, $reply, $whatsapp);
     }

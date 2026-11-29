@@ -8,15 +8,20 @@ use App\Actions\Reservations\CheckRoomAvailabilityAction;
 use App\Actions\Reservations\CreateReservationAction;
 use App\Enums\AiConversationChannel;
 use App\Enums\AiConversationStatus;
+use App\Enums\HotelReportType;
 use App\Enums\ReservationStatus;
 use App\Enums\SupplyCategory;
+use App\Mail\HotelReportMail;
 use App\Models\AiConversation;
 use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Room;
+use App\Models\User;
 use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +31,8 @@ use Throwable;
  * The tools the AI can call (OpenAI-compatible function calling).
  *
  * Which tools a conversation gets depends on its channel. The internal assistant of the panel (`simulator`)
- * reads the hotel's operation (rooms, guests, supplies, today's movements) and can create pending reservations.
+ * reads the hotel's operation (rooms, guests, supplies, today's movements), can create pending reservations, open sections
+ * of the panel and email the hotel's reports. Those last two act on behalf of the person writing, so they check that person's permissions.
  * A guest chatting by WhatsApp only gets availability, reservations and the handoff to a person: the guests,
  * rooms and supplies of the hotel are never exposed to them, and `execute` refuses any tool the channel does not have.
  *
@@ -51,6 +57,10 @@ class AiTools
 
     public const HANDOFF_TO_HUMAN = 'handoff_to_human';
 
+    public const NAVIGATE_TO_SECTION = 'navigate_to_section';
+
+    public const SEND_REPORT_EMAIL = 'send_report_email';
+
     private const MAX_NIGHTS = 60;
 
     private const MAX_OPTIONS = 20;
@@ -60,6 +70,8 @@ class AiTools
         private CreateReservationAction $createReservation,
         private RoomPricingService $pricing,
         private AiHotelOperations $operations,
+        private AiNavigation $navigation,
+        private AiHotelReports $reports,
     ) {}
 
     /**
@@ -77,6 +89,8 @@ class AiTools
                 self::SEARCH_GUESTS,
                 self::CHECK_SUPPLIES,
                 self::GET_TODAY_SUMMARY,
+                self::NAVIGATE_TO_SECTION,
+                self::SEND_REPORT_EMAIL,
             ],
             AiConversationChannel::Whatsapp => [
                 self::CHECK_AVAILABILITY,
@@ -212,6 +226,43 @@ class AiTools
             [
                 'type' => 'function',
                 'function' => [
+                    'name' => self::NAVIGATE_TO_SECTION,
+                    'description' => 'Abre una sección del panel para la persona que te escribe (por ejemplo Reservas o Insumos). Úsala cuando pida ir, abrir o llevarla a una sección. Solo funciona con las secciones de la lista y si su rol tiene permiso.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'section' => [
+                                'type' => 'string',
+                                'enum' => $this->navigation->keys(),
+                                'description' => 'Sección a abrir: dashboard (inicio), reservations (reservas), rooms (habitaciones), room_types (tipos de habitación), seasonal_rates (temporadas y tarifas), guests (huéspedes), payments (caja y pagos), expenses (gastos), balance (balance mensual), staff (personal), housekeeping (limpieza), supplies (insumos), team (equipo y usuarios), settings (configuración).',
+                            ],
+                        ],
+                        'required' => ['section'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => self::SEND_REPORT_EMAIL,
+                    'description' => 'Envía por correo electrónico un reporte del hotel con datos reales. Solo existen estos reportes, no se puede enviar texto libre. Úsala una sola vez por mensaje y solo cuando la persona haya indicado a qué correo enviarlo (si dice «mándamelo», usa su propio correo).',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'recipient_email' => ['type' => 'string', 'description' => 'Correo electrónico al que se envía el reporte.'],
+                            'report_type' => [
+                                'type' => 'string',
+                                'enum' => array_column(HotelReportType::cases(), 'value'),
+                                'description' => 'Reporte a enviar: low_supplies (insumos agotados y por terminarse), today_summary (resumen de hoy), rooms_status (estado de las habitaciones), monthly_balance (balance del mes, solo para quien administra gastos).',
+                            ],
+                        ],
+                        'required' => ['recipient_email', 'report_type'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
                     'name' => self::HANDOFF_TO_HUMAN,
                     'description' => 'Transfiere la conversación a una persona de recepción cuando el cliente lo pide o el tema está fuera de tu alcance.',
                     'parameters' => [
@@ -228,12 +279,13 @@ class AiTools
 
     /**
      * Run a tool and return its result for the model. Never throws: failures come back as `ok => false`
-     * with a message in Spanish that the model can relay.
+     * with a message in Spanish that the model can relay. `$context` carries who is asking and collects what the browser must do.
      *
      * @return array<string, mixed>
      */
-    public function execute(AiConversation $conversation, string $name, ?string $rawArguments): array
+    public function execute(AiConversation $conversation, string $name, ?string $rawArguments, ?AiToolContext $context = null): array
     {
+        $context ??= new AiToolContext;
         $arguments = json_decode(($rawArguments === null || trim($rawArguments) === '') ? '{}' : $rawArguments, true);
 
         if (! is_array($arguments)) {
@@ -254,6 +306,8 @@ class AiTools
                 self::CHECK_SUPPLIES => $this->checkSupplies($conversation, $arguments),
                 self::GET_TODAY_SUMMARY => $this->operations->todaySummary($conversation->hotel),
                 self::HANDOFF_TO_HUMAN => $this->handoffToHuman($conversation),
+                self::NAVIGATE_TO_SECTION => $this->navigateToSection($conversation, $arguments, $context),
+                self::SEND_REPORT_EMAIL => $this->sendReportEmail($conversation, $arguments, $context),
                 default => $this->failure(__('ai.tool.unknown_tool', ['tool' => $name])),
             };
         } catch (ValidationException $exception) {
@@ -451,6 +505,115 @@ class AiTools
     }
 
     /**
+     * Open a section of the panel for the person writing. The tool only records a `navigate` action: the browser follows it.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function navigateToSection(AiConversation $conversation, array $arguments, AiToolContext $context): array
+    {
+        $sections = $this->navigation->keys();
+        $data = $this->validate($arguments, [
+            'section' => ['required', 'string', Rule::in($sections)],
+        ], ['section.in' => __('ai.tool.invalid_option', ['attribute' => 'section', 'values' => implode(', ', $sections)])]);
+
+        $user = $context->user;
+
+        if (! $context->canNavigate) {
+            return $this->failure(__('ai.tool.navigation_unavailable'));
+        }
+
+        if ($user === null || (int) $user->hotel_id !== (int) $conversation->hotel_id || ! $this->navigation->canOpen($user, $data['section'])) {
+            return $this->failure(__('ai.tool.navigation_forbidden'));
+        }
+
+        $label = $this->navigation->label($data['section']);
+        $url = $this->navigation->url($data['section']);
+        $context->clientActions[] = ['type' => 'navigate', 'url' => $url, 'label' => $label];
+
+        return [
+            'ok' => true,
+            'section' => $data['section'],
+            'label' => $label,
+            'url' => $url,
+            'message' => __('ai.tool.navigating', ['section' => $label]),
+        ];
+    }
+
+    /**
+     * Email one of the hotel's structured reports. The content is built here from the hotel's data, never from model text,
+     * and a single report goes out per message of the user.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function sendReportEmail(AiConversation $conversation, array $arguments, AiToolContext $context): array
+    {
+        if (is_string($arguments['recipient_email'] ?? null)) {
+            $arguments['recipient_email'] = trim($arguments['recipient_email']);
+        }
+
+        $reportTypes = array_column(HotelReportType::cases(), 'value');
+        $data = $this->validate($arguments, [
+            'recipient_email' => ['required', 'string', 'max:254', 'email:rfc,strict'],
+            'report_type' => ['required', 'string', Rule::in($reportTypes)],
+        ], [
+            'report_type.in' => __('ai.tool.invalid_option', ['attribute' => 'report_type', 'values' => implode(', ', $reportTypes)]),
+        ]);
+
+        $type = HotelReportType::from($data['report_type']);
+        $user = $context->user;
+
+        if ($user === null || (int) $user->hotel_id !== (int) $conversation->hotel_id || ! $this->canSendReport($user, $type)) {
+            return $this->failure(__('ai.tool.report_forbidden', ['report' => $type->label()]));
+        }
+
+        if ($context->reportEmailsSent >= 1) {
+            return $this->failure(__('ai.tool.report_limit'));
+        }
+
+        $context->reportEmailsSent++;
+        $hotel = $conversation->hotel;
+
+        try {
+            Mail::to($data['recipient_email'])->send(new HotelReportMail($hotel, $type, $user, $this->reports->build($hotel, $type)));
+        } catch (Throwable $exception) {
+            // Usually the mail server is not configured or is down. The recipient is left out of the log on purpose.
+            Log::error('The AI assistant could not send a report email.', [
+                'hotel_id' => $hotel->id,
+                'user_id' => $user->id,
+                'report_type' => $type->value,
+                'exception' => $exception,
+            ]);
+
+            return $this->failure(__('ai.tool.report_failed'));
+        }
+
+        return [
+            'ok' => true,
+            'report_type' => $type->value,
+            'report_label' => $type->label(),
+            'recipient_email' => $data['recipient_email'],
+            'message' => __('ai.tool.report_sent', ['report' => $type->label(), 'email' => $data['recipient_email']]),
+        ];
+    }
+
+    private function canSendReport(User $user, HotelReportType $type): bool
+    {
+        if ($user->role === null) {
+            return false;
+        }
+
+        foreach ($type->requiredPermissions() as $permission) {
+            if (! $user->can($permission->value)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function handoffToHuman(AiConversation $conversation): array
@@ -571,6 +734,9 @@ class AiTools
             'status' => 'status',
             'category' => 'category',
             'query' => 'query',
+            'section' => 'section',
+            'recipient_email' => 'recipient_email',
+            'report_type' => 'report_type',
         ];
     }
 

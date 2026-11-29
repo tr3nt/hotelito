@@ -83,7 +83,7 @@ class AiReceptionistController extends Controller
         $redirect = redirect()->route('app.ai-receptionist.index', ['conversation' => $conversation->id]);
 
         try {
-            $receptionist->reply($conversation, $request->string('message')->toString(), user: $request->user());
+            $receptionist->reply($conversation, $request->string('message')->toString(), user: $request->user(), canNavigate: false);
         } catch (OpenRouterException $exception) {
             return $redirect->with('error', $exception->getMessage());
         }
@@ -120,14 +120,15 @@ class AiReceptionistController extends Controller
 
     /**
      * A message to the floating assistant. It continues the given conversation (or the hotel's active one) and
-     * starts one when there is none. When the AI cannot answer, the reply carries the error and nothing is left behind.
+     * starts one when there is none. `client_actions` are the instructions its tools gave the browser (e.g. open a section).
+     * When the AI cannot answer, the reply carries the error and nothing is left behind.
      */
     public function widgetStoreMessage(StoreWidgetMessageRequest $request, AiReceptionistService $assistant, AiAssistantPanel $panel): JsonResponse
     {
         $conversation = $this->widgetConversation($request);
 
         try {
-            $assistant->reply($conversation, $request->string('content')->toString(), user: $request->user());
+            $reply = $assistant->reply($conversation, $request->string('content')->toString(), user: $request->user());
         } catch (OpenRouterException $exception) {
             // Do not leave an empty conversation behind when nothing could be answered.
             if ($conversation->wasRecentlyCreated && ! $conversation->messages()->exists()) {
@@ -135,10 +136,10 @@ class AiReceptionistController extends Controller
                 $conversation = null;
             }
 
-            return response()->json($panel->state($request, $conversation, $exception->getMessage()));
+            return response()->json([...$panel->state($request, $conversation, $exception->getMessage()), 'client_actions' => []]);
         }
 
-        return response()->json($panel->state($request, $conversation));
+        return response()->json([...$panel->state($request, $conversation), 'client_actions' => $reply->clientActions]);
     }
 
     /**

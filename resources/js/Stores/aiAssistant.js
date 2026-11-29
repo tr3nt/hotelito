@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/vue3';
 import { defineStore } from 'pinia';
 import { requestJson } from '../utils/http';
 
@@ -105,6 +106,8 @@ export const useAiAssistantStore = defineStore('aiAssistant', {
 
                 this.apply(payload);
 
+                this.runClientActions(payload.client_actions ?? []);
+
                 return payload.error === null;
             } catch (error) {
                 this.error = error.payload?.errors?.content?.[0]
@@ -142,6 +145,19 @@ export const useAiAssistantStore = defineStore('aiAssistant', {
                 window.localStorage.setItem(POSITION_KEY, JSON.stringify(this.position));
             } catch {
                 // Private mode or full storage: the position is simply not remembered.
+            }
+        },
+
+        /**
+         * Do what the assistant's tools asked of the browser. Only `navigate` exists: the page behind changes through
+         * Inertia and the layout keeps this window and its conversation as they are.
+         */
+        runClientActions(actions) {
+            const navigation = [...actions].reverse().find((action) => action.type === 'navigate');
+
+            // Only panel URLs: the server sends them from a fixed list, but the browser does not trust that blindly.
+            if (navigation && typeof navigation.url === 'string' && navigation.url.startsWith('/app')) {
+                router.visit(navigation.url);
             }
         },
 
