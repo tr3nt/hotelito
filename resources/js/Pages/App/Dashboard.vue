@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
+import AiAssistantCard from '../../Components/AiAssistantCard.vue';
 import LinkBtn from '../../Components/LinkBtn.vue';
 import { formatMoney } from '../../utils/format';
 import { usePermissions } from '../../utils/permissions';
@@ -12,6 +13,7 @@ const props = defineProps({
     stats: { type: Object, required: true },
     arrivals: { type: Array, required: true },
     departures: { type: Array, required: true },
+    ai_assistant: { type: Object, required: true },
 });
 
 const page = usePage();
@@ -155,6 +157,8 @@ const movements = computed(() => [
         <p class="text-title-large font-weight-regular text-medium-emphasis mb-8">
             Te damos la bienvenida a {{ hotelName }}
         </p>
+
+        <AiAssistantCard :assistant="ai_assistant" class="mb-6" />
 
         <v-row>
             <v-col v-for="kpi in kpis" :key="kpi.title" cols="12" sm="6" lg>

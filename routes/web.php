@@ -149,9 +149,11 @@ Route::prefix('app')
                 ->middleware('can:delete_payments')
                 ->name('payments.destroy');
 
-            // AI receptionist: front-desk work. Only owners edit the instructions the AI follows.
+            // AI assistant (the team's internal assistant and the WhatsApp chats): front-desk work. Only owners edit the instructions the AI follows.
             Route::prefix('ai-receptionist')->name('ai-receptionist.')->group(function () {
                 Route::get('/', [AiReceptionistController::class, 'index'])->name('index');
+                Route::post('/assistant/messages', [AiReceptionistController::class, 'ask'])->name('assistant.ask');
+                Route::post('/assistant/reset', [AiReceptionistController::class, 'resetAssistant'])->name('assistant.reset');
                 Route::post('/conversations', [AiReceptionistController::class, 'storeConversation'])->name('conversations.store');
                 Route::post('/conversations/{conversation}/messages', [AiReceptionistController::class, 'storeMessage'])->name('messages.store');
                 Route::patch('/conversations/{conversation}/close', [AiReceptionistController::class, 'close'])->name('conversations.close');

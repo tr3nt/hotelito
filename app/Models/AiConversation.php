@@ -10,12 +10,14 @@ use App\Enums\AiMessageRole;
 use App\Models\Concerns\BelongsToHotel;
 use Database\Factories\AiConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A chat between a guest (or a tester) and the AI receptionist. `hotel_id` is not fillable.
+ * A chat with the hotel's AI: the team's internal assistant (`simulator` channel) or a guest on WhatsApp.
+ * `hotel_id` is not fillable.
  */
 #[Fillable(['channel', 'external_id', 'guest_name', 'guest_phone', 'status', 'last_message_at'])]
 class AiConversation extends Model
@@ -53,6 +55,20 @@ class AiConversation extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(AiMessage::class);
+    }
+
+    /**
+     * The internal assistant's conversations that still accept messages, the most recent first.
+     * WhatsApp chats are real guests' and are never part of the assistant.
+     *
+     * @param  Builder<AiConversation>  $query
+     */
+    public function scopeActiveAssistant(Builder $query): void
+    {
+        $query->where('channel', AiConversationChannel::Simulator)
+            ->where('status', AiConversationStatus::Active)
+            ->orderByDesc('last_message_at')
+            ->orderByDesc('id');
     }
 
     /**

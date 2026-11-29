@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Turns the stored OpenAI-style messages into what the chat shows: guest and assistant bubbles,
- * plus a short chip for each real action the assistant performed. Raw tool JSON is never exposed.
+ * plus a short chip for each real action the assistant performed (a lookup or a reservation). Raw tool JSON is never exposed.
  */
 class AiTimeline
 {
@@ -72,6 +72,18 @@ class AiTimeline
             AiTools::CREATE_PENDING_RESERVATION => $ok
                 ? [__('ai.timeline.reservation_created', ['code' => $result['reservation_code'] ?? '']), 'success', 'mdi-check-circle-outline']
                 : [__('ai.timeline.reservation_error'), 'warning', 'mdi-alert-outline'],
+            AiTools::GET_ROOMS_STATUS => $ok
+                ? [__('ai.timeline.rooms_checked'), 'success', 'mdi-check-circle-outline']
+                : [__('ai.timeline.rooms_error'), 'warning', 'mdi-alert-outline'],
+            AiTools::SEARCH_GUESTS => $ok
+                ? [__('ai.timeline.guests_searched'), 'success', 'mdi-check-circle-outline']
+                : [__('ai.timeline.guests_error'), 'warning', 'mdi-alert-outline'],
+            AiTools::CHECK_SUPPLIES => $ok
+                ? [__('ai.timeline.supplies_checked'), 'success', 'mdi-check-circle-outline']
+                : [__('ai.timeline.supplies_error'), 'warning', 'mdi-alert-outline'],
+            AiTools::GET_TODAY_SUMMARY => $ok
+                ? [__('ai.timeline.summary_checked'), 'success', 'mdi-check-circle-outline']
+                : [__('ai.timeline.summary_error'), 'warning', 'mdi-alert-outline'],
             AiTools::HANDOFF_TO_HUMAN => [__('ai.timeline.handoff'), 'warning', 'mdi-account-arrow-right-outline'],
             default => [__('ai.timeline.other'), 'info', 'mdi-information-outline'],
         };

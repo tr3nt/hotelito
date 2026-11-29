@@ -10,6 +10,7 @@ use App\Enums\Permission;
 use App\Exceptions\OpenRouterException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\StoreAiMessageRequest;
+use App\Http\Requests\App\StoreAssistantQuestionRequest;
 use App\Http\Requests\App\UpdateAiInstructionsRequest;
 use App\Http\Requests\App\UpdateWhatsAppSettingsRequest;
 use App\Http\Resources\AiConversationResource;
@@ -17,18 +18,19 @@ use App\Models\AiConversation;
 use App\Models\User;
 use App\Services\Ai\AiReceptionistService;
 use App\Services\Ai\AiTimeline;
+use App\Services\Ai\OpenRouterClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * AI receptionist chat simulator. Conversations resolve through the hotel scope, so a
- * conversation of another hotel is a 404.
+ * The AI assistant of the hotel team (and the guests' WhatsApp chats). Conversations resolve through the
+ * hotel scope, so a conversation of another hotel is a 404.
  */
 class AiReceptionistController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, OpenRouterClient $client): Response
     {
         /** @var User $user */
         $user = $request->user();
@@ -57,7 +59,7 @@ class AiReceptionistController extends Controller
                 'webhook_url' => route('webhooks.whatsapp.receive'),
                 'is_server_ready' => filled(config('services.whatsapp.verify_token')),
             ] : null,
-            'isConfigured' => ! empty(config('services.openrouter.api_key')),
+            'isConfigured' => $client->isConfigured(),
         ]);
     }
 
@@ -65,7 +67,6 @@ class AiReceptionistController extends Controller
     {
         $conversation = AiConversation::create([
             'channel' => AiConversationChannel::Simulator,
-            'guest_name' => __('ai.test_guest_name'),
             'last_message_at' => now(),
         ]);
 
@@ -79,12 +80,51 @@ class AiReceptionistController extends Controller
         $redirect = redirect()->route('app.ai-receptionist.index', ['conversation' => $conversation->id]);
 
         try {
-            $receptionist->reply($conversation, $request->string('message')->toString());
+            $receptionist->reply($conversation, $request->string('message')->toString(), user: $request->user());
         } catch (OpenRouterException $exception) {
             return $redirect->with('error', $exception->getMessage());
         }
 
         return $redirect;
+    }
+
+    /**
+     * Ask the assistant from the dashboard. It continues the hotel's active conversation or starts one,
+     * so the user never leaves the dashboard.
+     */
+    public function ask(StoreAssistantQuestionRequest $request, AiReceptionistService $assistant): RedirectResponse
+    {
+        $conversation = AiConversation::query()->activeAssistant()->first()
+            ?? AiConversation::create([
+                'channel' => AiConversationChannel::Simulator,
+                'last_message_at' => now(),
+            ]);
+
+        try {
+            $assistant->reply($conversation, $request->string('message')->toString(), user: $request->user());
+        } catch (OpenRouterException $exception) {
+            // Do not leave an empty conversation behind when nothing could be answered.
+            if ($conversation->wasRecentlyCreated && ! $conversation->messages()->exists()) {
+                $conversation->delete();
+            }
+
+            return redirect()->route('app.dashboard')->with('error', $exception->getMessage());
+        }
+
+        return redirect()->route('app.dashboard');
+    }
+
+    /**
+     * Start a new consultation from the dashboard: the active ones are closed and stay in the history.
+     */
+    public function resetAssistant(): RedirectResponse
+    {
+        AiConversation::query()
+            ->where('channel', AiConversationChannel::Simulator)
+            ->where('status', AiConversationStatus::Active)
+            ->update(['status' => AiConversationStatus::Closed]);
+
+        return redirect()->route('app.dashboard')->with('success', __('ai.assistant_reset'));
     }
 
     public function close(AiConversation $conversation): RedirectResponse

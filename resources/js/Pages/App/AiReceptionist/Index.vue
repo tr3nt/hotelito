@@ -53,18 +53,16 @@ function statusColor(color) {
 
 function conversationTitle(conversation) {
     if (conversation.is_test) {
-        return 'Prueba de chat';
+        return 'Consulta al asistente';
     }
 
     return conversation.guest_name ?? conversation.guest_phone ?? 'Conversación';
 }
 
 function conversationSubtitle(conversation) {
-    const name = conversation.is_test && conversation.guest_name && conversation.guest_name !== 'Huésped de prueba'
-        ? `${conversation.guest_name} · `
-        : (!conversation.is_test && conversation.guest_phone ? `${conversation.guest_phone} · ` : '');
+    const phone = !conversation.is_test && conversation.guest_phone ? `${conversation.guest_phone} · ` : '';
 
-    return `${name}${formatDateTime(conversation.last_message_at ?? conversation.created_at)}`;
+    return `${phone}${formatDateTime(conversation.last_message_at ?? conversation.created_at)}`;
 }
 
 function openConversation(conversation) {
@@ -110,8 +108,12 @@ function resumeConversation() {
     });
 }
 
-function guestLabel(conversation) {
-    return conversation.is_test ? 'Huésped (tú probando)' : 'Huésped';
+function senderLabel(conversation) {
+    return conversation.is_test ? 'Tú' : 'Huésped';
+}
+
+function assistantLabel(conversation) {
+    return conversation.is_whatsapp ? 'Recepcionista IA' : 'Asistente IA';
 }
 
 function send() {
@@ -191,13 +193,14 @@ function saveInstructions() {
 </script>
 
 <template>
-    <Head title="Recepcionista IA" />
+    <Head title="Asistente IA" />
 
     <div>
         <div class="mb-6">
-            <h1 class="text-headline-large font-weight-bold">Recepcionista IA</h1>
+            <h1 class="text-headline-large font-weight-bold">Asistente IA</h1>
             <p class="text-title-medium font-weight-regular text-medium-emphasis">
-                Prueba cómo atenderá a tus huéspedes por chat y conéctala a tu WhatsApp. Las reservas que cree quedan pendientes para que tú las confirmes.
+                Pregúntale por habitaciones, huéspedes, insumos y llegadas del día, o pídele crear una reserva. Las reservas que cree quedan pendientes para que las confirmes.
+                También atiende a tus huéspedes por WhatsApp.
             </p>
         </div>
 
@@ -209,7 +212,7 @@ function saveInstructions() {
             class="mb-6"
             title="Falta conectar la inteligencia artificial"
         >
-            Para chatear en vivo agrega <strong>OPENROUTER_API_KEY</strong> en el archivo <strong>.env</strong> del servidor
+            Para usar el asistente agrega <strong>OPENROUTER_API_KEY</strong> en el archivo <strong>.env</strong> del servidor
             y vuelve a abrir esta página. Mientras tanto puedes revisar las conversaciones anteriores.
         </v-alert>
 
@@ -226,14 +229,14 @@ function saveInstructions() {
                     class="mb-4"
                     @click="createConversation"
                 >
-                    Nueva conversación de prueba
+                    Nueva consulta
                 </v-btn>
 
                 <v-card variant="flat" border class="mb-4">
                     <v-card-title class="text-title-large font-weight-bold pt-4">Conversaciones</v-card-title>
 
                     <v-card-text v-if="conversations.length === 0" class="text-body-large text-medium-emphasis">
-                        Todavía no hay conversaciones. Empieza una de prueba y escribe como si fueras un huésped.
+                        Todavía no hay conversaciones. Empieza una consulta y pregúntale algo al asistente.
                     </v-card-text>
 
                     <v-list v-else class="py-0 conversation-list" aria-label="Conversaciones">
@@ -261,9 +264,9 @@ function saveInstructions() {
                                     variant="outlined"
                                     size="small"
                                     class="font-weight-bold"
-                                    :prepend-icon="conversation.is_whatsapp ? 'mdi-whatsapp' : 'mdi-flask-outline'"
+                                    :prepend-icon="conversation.is_whatsapp ? 'mdi-whatsapp' : 'mdi-robot-outline'"
                                 >
-                                    {{ conversation.is_whatsapp ? 'WhatsApp' : 'Simulador' }}
+                                    {{ conversation.is_whatsapp ? 'WhatsApp' : 'Asistente' }}
                                 </v-chip>
                             </div>
                         </v-list-item>
@@ -278,7 +281,7 @@ function saveInstructions() {
                         </v-expansion-panel-title>
                         <v-expansion-panel-text>
                             <p class="text-body-large text-medium-emphasis mb-4">
-                                Escribe lo que quieras que la recepcionista sepa de tu hotel, además de tus datos, horarios, políticas y habitaciones.
+                                Escribe lo que quieras que el asistente (y la recepcionista de WhatsApp) sepa de tu hotel, además de tus datos, horarios, políticas y habitaciones.
                             </p>
                             <v-textarea
                                 v-model="instructionsForm.ai_instructions"
@@ -413,9 +416,9 @@ function saveInstructions() {
             <v-col cols="12" md="8">
                 <v-card v-if="selected === null" variant="flat" border class="pa-8 text-center">
                     <v-icon icon="mdi-robot-happy-outline" size="64" color="secondary" class="mb-3" />
-                    <h2 class="text-headline-small font-weight-bold mb-2">Conoce a tu recepcionista</h2>
+                    <h2 class="text-headline-small font-weight-bold mb-2">Conoce a tu asistente</h2>
                     <p class="text-body-large text-medium-emphasis">
-                        Crea una conversación de prueba y pregúntale por disponibilidad, precios o haz una reserva de ejemplo.
+                        Empieza una consulta y pregúntale qué habitaciones están libres, quién llega hoy, qué insumos faltan o pídele cotizar y crear una reserva.
                     </p>
                 </v-card>
 
@@ -426,7 +429,7 @@ function saveInstructions() {
                         </v-avatar>
                         <div class="flex-grow-1 min-width-0">
                             <div class="text-title-medium font-weight-bold text-wrap">
-                                {{ selected.is_whatsapp ? conversationTitle(selected) : 'Recepcionista IA' }}
+                                {{ selected.is_whatsapp ? conversationTitle(selected) : 'Asistente IA' }}
                             </div>
                             <div class="d-flex flex-wrap ga-2 align-center">
                                 <v-chip :color="statusColor(selected.status_color)" variant="flat" size="small" class="font-weight-bold">
@@ -455,19 +458,19 @@ function saveInstructions() {
                             :loading="closing"
                             @click="closeConversation"
                         >
-                            {{ selected.is_whatsapp ? 'Cerrar conversación' : 'Cerrar prueba' }}
+                            Cerrar conversación
                         </v-btn>
                     </div>
 
                     <div ref="chatArea" class="chat__messages flex-grow-1 pa-4" aria-live="polite">
                         <p v-if="timeline.length === 0 && pending === null" class="text-center text-body-large text-medium-emphasis my-8">
-                            Escribe un mensaje para empezar. Por ejemplo: «Hola, ¿tienen habitación para este fin de semana para 2 personas?»
+                            Escribe un mensaje para empezar. Por ejemplo: «¿Qué habitaciones están libres hoy?» o «Busca a la huésped Ramírez».
                         </p>
 
                         <template v-for="item in timeline" :key="item.id">
                             <div v-if="item.type === 'message'" class="bubble-row" :class="item.role === 'user' ? 'bubble-row--user' : 'bubble-row--assistant'">
                                 <div class="text-label-large text-medium-emphasis mb-1">
-                                    {{ item.role === 'user' ? guestLabel(selected) : 'Recepcionista IA' }}
+                                    {{ item.role === 'user' ? senderLabel(selected) : assistantLabel(selected) }}
                                 </div>
                                 <div class="bubble" :class="item.role === 'user' ? 'bubble--user' : 'bubble--assistant'">{{ item.content }}</div>
                                 <div class="text-label-medium text-medium-emphasis mt-1">{{ formatTime(item.created_at) }}</div>
@@ -486,15 +489,15 @@ function saveInstructions() {
                         </template>
 
                         <div v-if="pending !== null" class="bubble-row bubble-row--user">
-                            <div class="text-label-large text-medium-emphasis mb-1">{{ guestLabel(selected) }}</div>
+                            <div class="text-label-large text-medium-emphasis mb-1">{{ senderLabel(selected) }}</div>
                             <div class="bubble bubble--user">{{ pending }}</div>
                         </div>
 
                         <div v-if="sending" class="bubble-row bubble-row--assistant" role="status">
-                            <div class="text-label-large text-medium-emphasis mb-1">Recepcionista IA</div>
+                            <div class="text-label-large text-medium-emphasis mb-1">{{ assistantLabel(selected) }}</div>
                             <div class="bubble bubble--assistant d-flex align-center ga-2">
                                 <v-progress-circular indeterminate size="18" width="2" color="secondary" />
-                                Escribiendo…
+                                Consultando…
                             </div>
                         </div>
                     </div>
@@ -517,9 +520,7 @@ function saveInstructions() {
                             density="comfortable"
                             class="mb-0"
                         >
-                            {{ selected.is_whatsapp
-                                ? 'La IA pasó este chat a una persona de recepción y ya no responde. Atiende al huésped por WhatsApp y, cuando termines, pulsa «Reactivar IA».'
-                                : 'La recepcionista transfirió esta conversación a una persona de recepción. Ya no puede responder aquí. Pulsa «Reactivar IA» para seguir probando.' }}
+                            La IA pasó este chat a una persona de recepción y ya no responde. Atiende al huésped por WhatsApp y, cuando termines, pulsa «Reactivar IA».
                         </v-alert>
                         <v-alert
                             v-else-if="!selected.panel_can_send"
@@ -530,13 +531,13 @@ function saveInstructions() {
                         >
                             {{ selected.is_whatsapp
                                 ? 'Esta conversación está cerrada. Si el huésped escribe de nuevo, empezará una nueva.'
-                                : 'Esta conversación está cerrada. Inicia una nueva para seguir probando.' }}
+                                : 'Esta conversación está cerrada. Inicia una nueva consulta para seguir preguntando.' }}
                         </v-alert>
 
                         <div v-else class="d-flex align-end ga-3">
                             <v-textarea
                                 v-model="draft"
-                                label="Escribe como si fueras el huésped"
+                                label="Escribe tu pregunta"
                                 rows="1"
                                 max-rows="4"
                                 auto-grow

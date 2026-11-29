@@ -8,7 +8,7 @@ return [
         'housekeeping' => 'Limpieza / Camarista',
     ],
     'ai_conversation_channel' => [
-        'simulator' => 'Simulador',
+        'simulator' => 'Asistente IA',
         'whatsapp' => 'WhatsApp',
     ],
     'ai_conversation_status' => [

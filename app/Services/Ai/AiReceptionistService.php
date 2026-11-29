@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Services\Ai;
 
+use App\Enums\AiConversationChannel;
 use App\Enums\AiMessageRole;
 use App\Exceptions\OpenRouterException;
 use App\Models\AiConversation;
 use App\Models\AiMessage;
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The AI receptionist: sends the conversation to the model, runs the tools it asks for against the
- * hotel's real data and stores every step of the exchange.
+ * The hotel's AI: sends the conversation to the model, runs the tools it asks for against the
+ * hotel's real data and stores every step of the exchange. It is the internal assistant for the team
+ * in the panel and the receptionist for guests on WhatsApp, depending on the channel of the conversation.
  */
 class AiReceptionistService
 {
@@ -31,14 +34,15 @@ class AiReceptionistService
     ) {}
 
     /**
-     * Answer a guest message and return the assistant's final reply.
+     * Answer a message and return the assistant's final reply.
      *
-     * `$externalMessageId` is the id the channel gave the guest's message (a WhatsApp "wamid"), stored with it.
+     * `$externalMessageId` is the id the channel gave the message (a WhatsApp "wamid"), stored with it.
+     * `$user` is the team member writing in the panel, so the internal assistant knows who it is helping.
      *
      * @throws OpenRouterException When the AI provider is not configured or cannot answer. Nothing is stored in that case.
      * @throws ValidationException When the conversation is already being answered.
      */
-    public function reply(AiConversation $conversation, string $text, ?string $externalMessageId = null): AiMessage
+    public function reply(AiConversation $conversation, string $text, ?string $externalMessageId = null, ?User $user = null): AiMessage
     {
         if (! $this->client->isConfigured()) {
             throw OpenRouterException::notConfigured();
@@ -52,20 +56,20 @@ class AiReceptionistService
         }
 
         try {
-            return $this->run($conversation, $text, $externalMessageId);
+            return $this->run($conversation, $text, $externalMessageId, $user);
         } finally {
             $lock->release();
         }
     }
 
-    private function run(AiConversation $conversation, string $text, ?string $externalMessageId): AiMessage
+    private function run(AiConversation $conversation, string $text, ?string $externalMessageId, ?User $user): AiMessage
     {
         $userMessage = $conversation->addMessage(AiMessageRole::User, [
             'content' => $text,
             'external_message_id' => $externalMessageId,
         ]);
-        $systemMessage = ['role' => 'system', 'content' => $this->systemPrompt->build($conversation->hotel)];
-        $toolDefinitions = $this->tools->definitions();
+        $systemMessage = ['role' => 'system', 'content' => $this->systemPrompt->build($conversation, $user)];
+        $toolDefinitions = $this->tools->definitions($conversation);
         $stepsAfterUser = 0;
 
         try {
@@ -79,7 +83,7 @@ class AiReceptionistService
 
                 if ($reply['tool_calls'] === [] || $isLastRound) {
                     return $conversation->addMessage(AiMessageRole::Assistant, [
-                        'content' => filled($reply['content']) ? $reply['content'] : __('ai.fallback_reply'),
+                        'content' => filled($reply['content']) ? $reply['content'] : $this->fallbackReply($conversation),
                     ]);
                 }
 
@@ -117,8 +121,13 @@ class AiReceptionistService
         throw OpenRouterException::invalidResponse();
     }
 
+    private function fallbackReply(AiConversation $conversation): string
+    {
+        return __($conversation->channel === AiConversationChannel::Whatsapp ? 'ai.fallback_reply' : 'ai.fallback_reply_internal');
+    }
+
     /**
-     * The latest messages in the OpenAI-compatible format, starting at a guest message so a tool result
+     * The latest messages in the OpenAI-compatible format, starting at a user message so a tool result
      * never appears without the call that produced it.
      *
      * @return list<array<string, mixed>>
