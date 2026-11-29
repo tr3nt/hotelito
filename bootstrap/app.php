@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
         ]);
 
+        // Public webhooks of external services: they are protected by their own signature, not by a CSRF token.
+        $middleware->validateCsrfTokens(except: ['webhooks/*']);
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn (Request $request) => route($request->user()?->homeRoute() ?? 'app.dashboard'));
     })

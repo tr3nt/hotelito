@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\App;
 
+use App\Enums\AiConversationChannel;
 use App\Models\AiConversation;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -43,6 +44,12 @@ class StoreAiMessageRequest extends FormRequest
             function (Validator $validator): void {
                 /** @var AiConversation $conversation */
                 $conversation = $this->route('conversation');
+
+                if ($conversation->channel === AiConversationChannel::Whatsapp) {
+                    $validator->errors()->add('message', __('whatsapp.cannot_write_from_panel'));
+
+                    return;
+                }
 
                 if (! $conversation->status->acceptsMessages()) {
                     $validator->errors()->add('message', __('ai.conversation_not_active'));

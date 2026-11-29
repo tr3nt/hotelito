@@ -6,10 +6,12 @@ namespace App\Http\Controllers\App;
 
 use App\Enums\AiConversationChannel;
 use App\Enums\AiConversationStatus;
+use App\Enums\Permission;
 use App\Exceptions\OpenRouterException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\StoreAiMessageRequest;
 use App\Http\Requests\App\UpdateAiInstructionsRequest;
+use App\Http\Requests\App\UpdateWhatsAppSettingsRequest;
 use App\Http\Resources\AiConversationResource;
 use App\Models\AiConversation;
 use App\Models\User;
@@ -47,6 +49,14 @@ class AiReceptionistController extends Controller
             'selected' => $selected === null ? null : (new AiConversationResource($selected))->resolve($request),
             'timeline' => $selected === null ? [] : AiTimeline::build($selected->messages()->orderBy('id')->get()),
             'aiInstructions' => $user->hotel->ai_instructions,
+            // Only who can change the settings gets the connection data, and never the token itself.
+            'whatsapp' => $user->can(Permission::ManageSettings->value) ? [
+                'enabled' => $user->hotel->whatsapp_enabled,
+                'phone_number_id' => $user->hotel->whatsapp_phone_number_id,
+                'has_whatsapp_token' => filled($user->hotel->whatsapp_access_token),
+                'webhook_url' => route('webhooks.whatsapp.receive'),
+                'is_server_ready' => filled(config('services.whatsapp.verify_token')),
+            ] : null,
             'isConfigured' => ! empty(config('services.openrouter.api_key')),
         ]);
     }
@@ -84,6 +94,44 @@ class AiReceptionistController extends Controller
         return redirect()
             ->route('app.ai-receptionist.index', ['conversation' => $conversation->id])
             ->with('success', __('ai.conversation_closed'));
+    }
+
+    /**
+     * Give the conversation back to the AI after a person handled it.
+     */
+    public function resume(AiConversation $conversation): RedirectResponse
+    {
+        $redirect = redirect()->route('app.ai-receptionist.index', ['conversation' => $conversation->id]);
+
+        if ($conversation->status !== AiConversationStatus::HandedOff) {
+            return $redirect->with('error', __('whatsapp.conversation_not_handed_off'));
+        }
+
+        $conversation->update(['status' => AiConversationStatus::Active]);
+
+        return $redirect->with('success', __('whatsapp.conversation_resumed'));
+    }
+
+    /**
+     * Connect or disconnect the hotel's WhatsApp number. The token is only replaced when a new one is typed.
+     */
+    public function updateWhatsApp(UpdateWhatsAppSettingsRequest $request): RedirectResponse
+    {
+        $data = [
+            'whatsapp_enabled' => $request->boolean('whatsapp_enabled'),
+            'whatsapp_phone_number_id' => $request->filled('whatsapp_phone_number_id')
+                ? $request->string('whatsapp_phone_number_id')->toString()
+                : null,
+        ];
+
+        if ($request->filled('whatsapp_access_token')) {
+            $data['whatsapp_access_token'] = $request->string('whatsapp_access_token')->toString();
+        }
+
+        $request->user()->hotel->update($data);
+
+        return back(fallback: route('app.ai-receptionist.index'))
+            ->with('success', __('whatsapp.settings_updated'));
     }
 
     public function updateInstructions(UpdateAiInstructionsRequest $request): RedirectResponse

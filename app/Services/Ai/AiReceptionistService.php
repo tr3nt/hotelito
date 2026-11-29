@@ -33,10 +33,12 @@ class AiReceptionistService
     /**
      * Answer a guest message and return the assistant's final reply.
      *
+     * `$externalMessageId` is the id the channel gave the guest's message (a WhatsApp "wamid"), stored with it.
+     *
      * @throws OpenRouterException When the AI provider is not configured or cannot answer. Nothing is stored in that case.
      * @throws ValidationException When the conversation is already being answered.
      */
-    public function reply(AiConversation $conversation, string $text): AiMessage
+    public function reply(AiConversation $conversation, string $text, ?string $externalMessageId = null): AiMessage
     {
         if (! $this->client->isConfigured()) {
             throw OpenRouterException::notConfigured();
@@ -50,15 +52,18 @@ class AiReceptionistService
         }
 
         try {
-            return $this->run($conversation, $text);
+            return $this->run($conversation, $text, $externalMessageId);
         } finally {
             $lock->release();
         }
     }
 
-    private function run(AiConversation $conversation, string $text): AiMessage
+    private function run(AiConversation $conversation, string $text, ?string $externalMessageId): AiMessage
     {
-        $userMessage = $conversation->addMessage(AiMessageRole::User, ['content' => $text]);
+        $userMessage = $conversation->addMessage(AiMessageRole::User, [
+            'content' => $text,
+            'external_message_id' => $externalMessageId,
+        ]);
         $systemMessage = ['role' => 'system', 'content' => $this->systemPrompt->build($conversation->hotel)];
         $toolDefinitions = $this->tools->definitions();
         $stepsAfterUser = 0;

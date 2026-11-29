@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One message of an AI conversation, in the OpenAI-compatible format. `hotel_id` is not fillable.
  */
-#[Fillable(['role', 'content', 'tool_calls', 'tool_call_id', 'tool_name'])]
+#[Fillable(['role', 'content', 'tool_calls', 'tool_call_id', 'tool_name', 'external_message_id'])]
 class AiMessage extends Model
 {
     /** @use HasFactory<AiMessageFactory> */

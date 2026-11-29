@@ -25,6 +25,7 @@ use App\Http\Controllers\App\TeamController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use App\Http\Middleware\EnsureUserHasActiveHotel;
 use App\Http\Middleware\EnsureUserIsSuperadmin;
 use App\Models\User;
@@ -53,6 +54,11 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
+
+// Public webhooks of external services. No session and no CSRF token: WhatsApp Cloud API (Meta) proves
+// itself with the verify token and with the HMAC signature of every notification.
+Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp.verify');
+Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])->name('webhooks.whatsapp.receive');
 
 // User is not tenant-scoped (the auth guard loads it itself), so team members are scoped here:
 // `{member}` only resolves to users of the authenticated user's own hotel, anything else is a 404.
@@ -149,6 +155,10 @@ Route::prefix('app')
                 Route::post('/conversations', [AiReceptionistController::class, 'storeConversation'])->name('conversations.store');
                 Route::post('/conversations/{conversation}/messages', [AiReceptionistController::class, 'storeMessage'])->name('messages.store');
                 Route::patch('/conversations/{conversation}/close', [AiReceptionistController::class, 'close'])->name('conversations.close');
+                Route::patch('/conversations/{conversation}/resume', [AiReceptionistController::class, 'resume'])->name('conversations.resume');
+                Route::put('/whatsapp', [AiReceptionistController::class, 'updateWhatsApp'])
+                    ->middleware('can:manage_settings')
+                    ->name('whatsapp.update');
                 Route::put('/instructions', [AiReceptionistController::class, 'updateInstructions'])
                     ->middleware('can:manage_settings')
                     ->name('instructions.update');

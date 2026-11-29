@@ -9,6 +9,7 @@ use App\Enums\UserRole;
 use Carbon\CarbonImmutable;
 use Database\Factories\HotelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -33,11 +34,15 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'cancellation_policy',
     'house_rules',
     'ai_instructions',
+    'whatsapp_enabled',
+    'whatsapp_phone_number_id',
+    'whatsapp_access_token',
     'currency',
     'plan',
     'subscription_ends_at',
     'is_active',
 ])]
+#[Hidden(['whatsapp_access_token'])]
 class Hotel extends Model
 {
     /** @use HasFactory<HotelFactory> */
@@ -92,6 +97,9 @@ class Hotel extends Model
         return [
             'is_active' => 'boolean',
             'default_deposit_percent' => 'integer',
+            'whatsapp_enabled' => 'boolean',
+            // Encrypted at rest and hidden from every array or JSON form of the hotel.
+            'whatsapp_access_token' => 'encrypted',
             'plan' => SubscriptionPlan::class,
             'subscription_ends_at' => 'date:Y-m-d',
         ];

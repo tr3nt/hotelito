@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Enums\AiConversationChannel;
+use App\Enums\AiConversationStatus;
 use App\Models\AiConversation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -30,6 +31,10 @@ class AiConversationResource extends JsonResource
             'status_label' => $this->status->label(),
             'status_color' => $this->status->color(),
             'accepts_messages' => $this->status->acceptsMessages(),
+            'is_whatsapp' => $this->channel === AiConversationChannel::Whatsapp,
+            // Only the simulator is written from the panel: a WhatsApp conversation is a real guest's chat.
+            'panel_can_send' => $this->channel === AiConversationChannel::Simulator && $this->status->acceptsMessages(),
+            'can_resume' => $this->status === AiConversationStatus::HandedOff,
             'last_message_at' => $this->last_message_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
