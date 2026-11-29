@@ -16,7 +16,6 @@ return [
     'fallback_reply_internal' => 'Perdón, tuve un problema para responderte. ¿Me lo puedes repetir?',
     'conversation_created' => 'Listo, empezamos una consulta nueva. Pregúntame lo que necesites.',
     'conversation_closed' => 'Cerramos la conversación.',
-    'assistant_reset' => 'Listo, empezamos una consulta nueva.',
     'instructions_updated' => 'Guardamos las instrucciones para el Asistente IA.',
     'reservation_note' => 'Creada por la recepcionista IA (:channel).',
     'reservation_note_assistant' => 'Creada por el Asistente IA.',

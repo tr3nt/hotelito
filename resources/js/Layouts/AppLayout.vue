@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { useDisplay } from 'vuetify';
+import AiAssistantWidget from '../Components/AiAssistantWidget.vue';
 import GlobalSnackbar from '../Components/GlobalSnackbar.vue';
 import { useUiStore } from '../Stores/ui';
 import { usePermissions } from '../utils/permissions';
@@ -196,6 +197,8 @@ function logout() {
             </v-container>
         </v-main>
 
+        <!-- Floating AI assistant, available in the whole panel for the front desk. -->
+        <AiAssistantWidget v-if="can.access_front_desk === true" />
         <GlobalSnackbar />
     </v-app>
 </template>

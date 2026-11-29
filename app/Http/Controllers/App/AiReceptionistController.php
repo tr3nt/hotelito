@@ -10,17 +10,20 @@ use App\Enums\Permission;
 use App\Exceptions\OpenRouterException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\StoreAiMessageRequest;
-use App\Http\Requests\App\StoreAssistantQuestionRequest;
+use App\Http\Requests\App\StoreWidgetMessageRequest;
 use App\Http\Requests\App\UpdateAiInstructionsRequest;
 use App\Http\Requests\App\UpdateWhatsAppSettingsRequest;
 use App\Http\Resources\AiConversationResource;
 use App\Models\AiConversation;
 use App\Models\User;
+use App\Services\Ai\AiAssistantPanel;
 use App\Services\Ai\AiReceptionistService;
 use App\Services\Ai\AiTimeline;
 use App\Services\Ai\OpenRouterClient;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -89,42 +92,75 @@ class AiReceptionistController extends Controller
     }
 
     /**
-     * Ask the assistant from the dashboard. It continues the hotel's active conversation or starts one,
-     * so the user never leaves the dashboard.
+     * The floating assistant, loaded when the user opens it: its connection and the active conversation.
+     * It answers JSON so chatting never reloads the page behind it.
      */
-    public function ask(StoreAssistantQuestionRequest $request, AiReceptionistService $assistant): RedirectResponse
+    public function widgetShow(Request $request, AiAssistantPanel $panel): JsonResponse
     {
-        $conversation = AiConversation::query()->activeAssistant()->first()
-            ?? AiConversation::create([
-                'channel' => AiConversationChannel::Simulator,
-                'last_message_at' => now(),
-            ]);
-
-        try {
-            $assistant->reply($conversation, $request->string('message')->toString(), user: $request->user());
-        } catch (OpenRouterException $exception) {
-            // Do not leave an empty conversation behind when nothing could be answered.
-            if ($conversation->wasRecentlyCreated && ! $conversation->messages()->exists()) {
-                $conversation->delete();
-            }
-
-            return redirect()->route('app.dashboard')->with('error', $exception->getMessage());
-        }
-
-        return redirect()->route('app.dashboard');
+        return response()->json($panel->state($request));
     }
 
     /**
-     * Start a new consultation from the dashboard: the active ones are closed and stay in the history.
+     * Start a new consultation from the floating assistant: the active ones are closed and stay in the history.
      */
-    public function resetAssistant(): RedirectResponse
+    public function widgetStoreConversation(Request $request, AiAssistantPanel $panel): JsonResponse
     {
         AiConversation::query()
             ->where('channel', AiConversationChannel::Simulator)
             ->where('status', AiConversationStatus::Active)
             ->update(['status' => AiConversationStatus::Closed]);
 
-        return redirect()->route('app.dashboard')->with('success', __('ai.assistant_reset'));
+        $conversation = AiConversation::create([
+            'channel' => AiConversationChannel::Simulator,
+            'last_message_at' => now(),
+        ]);
+
+        return response()->json($panel->state($request, $conversation), 201);
+    }
+
+    /**
+     * A message to the floating assistant. It continues the given conversation (or the hotel's active one) and
+     * starts one when there is none. When the AI cannot answer, the reply carries the error and nothing is left behind.
+     */
+    public function widgetStoreMessage(StoreWidgetMessageRequest $request, AiReceptionistService $assistant, AiAssistantPanel $panel): JsonResponse
+    {
+        $conversation = $this->widgetConversation($request);
+
+        try {
+            $assistant->reply($conversation, $request->string('content')->toString(), user: $request->user());
+        } catch (OpenRouterException $exception) {
+            // Do not leave an empty conversation behind when nothing could be answered.
+            if ($conversation->wasRecentlyCreated && ! $conversation->messages()->exists()) {
+                $conversation->delete();
+                $conversation = null;
+            }
+
+            return response()->json($panel->state($request, $conversation, $exception->getMessage()));
+        }
+
+        return response()->json($panel->state($request, $conversation));
+    }
+
+    /**
+     * The conversation a widget message belongs to. An id of another hotel is a 404.
+     */
+    private function widgetConversation(StoreWidgetMessageRequest $request): AiConversation
+    {
+        if ($request->filled('conversation_id')) {
+            $conversation = AiConversation::query()->findOrFail($request->integer('conversation_id'));
+
+            if ($conversation->channel !== AiConversationChannel::Simulator || ! $conversation->status->acceptsMessages()) {
+                throw ValidationException::withMessages(['content' => __('ai.conversation_not_active')]);
+            }
+
+            return $conversation;
+        }
+
+        return AiConversation::query()->activeAssistant()->first()
+            ?? AiConversation::create([
+                'channel' => AiConversationChannel::Simulator,
+                'last_message_at' => now(),
+            ]);
     }
 
     public function close(AiConversation $conversation): RedirectResponse

@@ -152,8 +152,12 @@ Route::prefix('app')
             // AI assistant (the team's internal assistant and the WhatsApp chats): front-desk work. Only owners edit the instructions the AI follows.
             Route::prefix('ai-receptionist')->name('ai-receptionist.')->group(function () {
                 Route::get('/', [AiReceptionistController::class, 'index'])->name('index');
-                Route::post('/assistant/messages', [AiReceptionistController::class, 'ask'])->name('assistant.ask');
-                Route::post('/assistant/reset', [AiReceptionistController::class, 'resetAssistant'])->name('assistant.reset');
+                // JSON endpoints of the floating assistant: chatting never reloads the page behind it.
+                Route::prefix('widget')->name('widget.')->group(function () {
+                    Route::get('/', [AiReceptionistController::class, 'widgetShow'])->name('show');
+                    Route::post('/conversations', [AiReceptionistController::class, 'widgetStoreConversation'])->name('conversations.store');
+                    Route::post('/messages', [AiReceptionistController::class, 'widgetStoreMessage'])->name('messages.store');
+                });
                 Route::post('/conversations', [AiReceptionistController::class, 'storeConversation'])->name('conversations.store');
                 Route::post('/conversations/{conversation}/messages', [AiReceptionistController::class, 'storeMessage'])->name('messages.store');
                 Route::patch('/conversations/{conversation}/close', [AiReceptionistController::class, 'close'])->name('conversations.close');

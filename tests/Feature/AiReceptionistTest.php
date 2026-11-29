@@ -881,7 +881,7 @@ class AiReceptionistTest extends TestCase
     }
 
     #[DataProvider('frontDeskRoles')]
-    public function test_the_dashboard_delivers_the_assistant_configuration_and_the_active_conversation(UserRole $role): void
+    public function test_the_widget_delivers_the_configuration_and_the_active_conversation(UserRole $role): void
     {
         $user = User::factory()->for($this->hotelA)->role($role)->create();
         $conversation = $this->conversation();
@@ -897,45 +897,42 @@ class AiReceptionistTest extends TestCase
         ]);
         $conversation->addMessage(AiMessageRole::Assistant, ['content' => 'Hoy están libres la 102 y la 201.']);
 
-        $this->actingAs($user)
-            ->get(route('app.dashboard'))
+        $response = $this->actingAs($user)
+            ->getJson(route('app.ai-receptionist.widget.show'))
             ->assertOk()
-            ->assertInertia(function (Assert $page) use ($conversation): void {
-                $page->component('App/Dashboard')
-                    ->where('ai_assistant.is_configured', true)
-                    ->where('ai_assistant.active_conversation.id', $conversation->id)
-                    ->where('ai_assistant.active_conversation.panel_can_send', true)
-                    ->where('ai_assistant.active_conversation.timeline.0.role', 'user')
-                    ->where('ai_assistant.active_conversation.timeline.0.content', '¿Qué habitaciones están libres hoy?')
-                    ->where('ai_assistant.active_conversation.timeline.1.type', 'action')
-                    ->where('ai_assistant.active_conversation.timeline.1.label', 'Consultó habitaciones')
-                    ->where('ai_assistant.active_conversation.timeline.2.content', 'Hoy están libres la 102 y la 201.')
-                    ->has('ai_assistant.active_conversation.timeline', 3);
+            ->assertJsonPath('is_configured', true)
+            ->assertJsonPath('error', null)
+            ->assertJsonPath('conversation.id', $conversation->id)
+            ->assertJsonPath('conversation.panel_can_send', true)
+            ->assertJsonPath('conversation.timeline.0.role', 'user')
+            ->assertJsonPath('conversation.timeline.0.content', '¿Qué habitaciones están libres hoy?')
+            ->assertJsonPath('conversation.timeline.1.type', 'action')
+            ->assertJsonPath('conversation.timeline.1.label', 'Consultó habitaciones')
+            ->assertJsonPath('conversation.timeline.2.content', 'Hoy están libres la 102 y la 201.')
+            ->assertJsonCount(3, 'conversation.timeline');
 
-                // The chat shows a chip for the action, never the raw data of the tool.
-                $json = json_encode($page->toArray()['props']['ai_assistant'], JSON_THROW_ON_ERROR);
-                foreach (['room_id', 'tool_call_id', 'tool_calls', 'arguments'] as $leak) {
-                    $this->assertStringNotContainsString($leak, $json);
-                }
-            });
+        // The chat shows a chip for the action, never the raw data of the tool.
+        foreach (['room_id', 'tool_call_id', 'tool_calls', 'arguments'] as $leak) {
+            $this->assertStringNotContainsString($leak, $response->getContent());
+        }
     }
 
-    public function test_the_dashboard_has_no_active_conversation_until_the_first_question(): void
+    public function test_the_widget_has_no_conversation_until_the_first_question(): void
     {
         $this->actingAs($this->receptionist)
-            ->get(route('app.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('ai_assistant.is_configured', true)
-                ->where('ai_assistant.active_conversation', null));
+            ->getJson(route('app.ai-receptionist.widget.show'))
+            ->assertOk()
+            ->assertExactJson(['is_configured' => true, 'conversation' => null, 'error' => null]);
 
         config(['services.openrouter.api_key' => null]);
 
         $this->actingAs($this->receptionist)
-            ->get(route('app.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page->where('ai_assistant.is_configured', false));
+            ->getJson(route('app.ai-receptionist.widget.show'))
+            ->assertJsonPath('is_configured', false)
+            ->assertJsonPath('conversation', null);
     }
 
-    public function test_the_dashboard_shows_the_latest_active_assistant_conversation_of_the_hotel_only(): void
+    public function test_the_widget_shows_the_latest_active_assistant_conversation_of_the_hotel_only(): void
     {
         $older = $this->conversation();
         $older->forceFill(['last_message_at' => now()->subDay()])->save();
@@ -946,47 +943,76 @@ class AiReceptionistTest extends TestCase
         $latest = $this->conversation();
 
         $this->actingAs($this->receptionist)
-            ->get(route('app.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page->where('ai_assistant.active_conversation.id', $latest->id));
+            ->getJson(route('app.ai-receptionist.widget.show'))
+            ->assertJsonPath('conversation.id', $latest->id);
 
         $this->actingAs($this->ownerB)
-            ->get(route('app.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('ai_assistant.active_conversation.id', $conversationB->id)
-                ->where('ai_assistant.active_conversation.timeline.0.content', 'Mensaje secreto de B'));
+            ->getJson(route('app.ai-receptionist.widget.show'))
+            ->assertJsonPath('conversation.id', $conversationB->id)
+            ->assertJsonPath('conversation.timeline.0.content', 'Mensaje secreto de B');
     }
 
-    // Internal assistant: asking from the dashboard
+    public function test_the_dashboard_no_longer_carries_the_assistant(): void
+    {
+        $this->actingAs($this->receptionist)
+            ->get(route('app.dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('App/Dashboard')->missing('ai_assistant'));
+    }
 
-    public function test_the_first_question_from_the_dashboard_starts_the_conversation_and_stays_on_the_dashboard(): void
+    // Internal assistant: the floating widget
+
+    public function test_the_first_message_from_the_widget_starts_the_conversation_and_answers_in_json(): void
     {
         $this->fakeReplies([$this->textReply('Hoy están libres la 102 y la 201.'), $this->textReply('Con gusto.')]);
 
         $this->actingAs($this->receptionist)
-            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => '¿Qué habitaciones están libres hoy?'])
-            ->assertRedirect(route('app.dashboard'))
-            ->assertSessionHasNoErrors();
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '¿Qué habitaciones están libres hoy?'])
+            ->assertOk()
+            ->assertJsonPath('error', null)
+            ->assertJsonPath('is_configured', true)
+            ->assertJsonPath('conversation.timeline.0.role', 'user')
+            ->assertJsonPath('conversation.timeline.0.content', '¿Qué habitaciones están libres hoy?')
+            ->assertJsonPath('conversation.timeline.1.role', 'assistant')
+            ->assertJsonPath('conversation.timeline.1.content', 'Hoy están libres la 102 y la 201.')
+            ->assertJsonCount(2, 'conversation.timeline');
 
         $conversation = AiConversation::query()->firstOrFail();
+
         $this->assertSame($this->hotelA->id, $conversation->hotel_id);
         $this->assertSame(AiConversationChannel::Simulator, $conversation->channel);
         $this->assertSame(AiConversationStatus::Active, $conversation->status);
         $this->assertSame(['user', 'assistant'], AiMessage::query()->orderBy('id')->get()->map(fn (AiMessage $message): string => $message->role->value)->all());
 
-        // The next question continues the same conversation.
+        // The next message continues the same conversation, with or without its id.
         $this->actingAs($this->manager)
-            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Gracias'])
-            ->assertRedirect(route('app.dashboard'));
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Gracias'])
+            ->assertOk()
+            ->assertJsonPath('conversation.id', $conversation->id);
 
         $this->assertSame(1, AiConversation::query()->count());
         $this->assertSame(4, AiMessage::query()->where('ai_conversation_id', $conversation->id)->count());
     }
 
-    public function test_the_question_from_the_dashboard_tells_the_model_who_is_asking(): void
+    public function test_a_message_can_name_the_conversation_it_continues(): void
+    {
+        $this->fakeReplies([$this->textReply('Aquí sigo.')]);
+        $conversation = $this->conversation();
+        $this->conversation()->forceFill(['last_message_at' => now()->addMinute()])->save();
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola', 'conversation_id' => $conversation->id])
+            ->assertOk()
+            ->assertJsonPath('conversation.id', $conversation->id);
+
+        $this->assertSame(2, $conversation->messages()->count());
+    }
+
+    public function test_the_widget_message_tells_the_model_who_is_asking(): void
     {
         $this->fakeReplies([$this->textReply('Hola')]);
 
-        $this->actingAs($this->manager)->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola']);
+        $this->actingAs($this->manager)->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola']);
 
         Http::assertSent(fn (Request $request): bool => str_contains(
             $request->data()['messages'][0]['content'],
@@ -994,81 +1020,164 @@ class AiReceptionistTest extends TestCase
         ));
     }
 
-    public function test_a_question_without_the_api_key_creates_nothing(): void
+    public function test_a_widget_message_without_the_api_key_creates_nothing_and_returns_the_error(): void
     {
         Http::fake();
         config(['services.openrouter.api_key' => null]);
 
         $this->actingAs($this->receptionist)
-            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola'])
-            ->assertRedirect(route('app.dashboard'))
-            ->assertSessionHas('error', 'Falta configurar la llave de OpenRouter (OPENROUTER_API_KEY) para que la inteligencia artificial pueda responder.');
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola'])
+            ->assertOk()
+            ->assertJsonPath('error', 'Falta configurar la llave de OpenRouter (OPENROUTER_API_KEY) para que la inteligencia artificial pueda responder.')
+            ->assertJsonPath('is_configured', false)
+            ->assertJsonPath('conversation', null);
 
         Http::assertNothingSent();
         $this->assertSame(0, AiConversation::query()->count());
         $this->assertSame(0, AiMessage::query()->count());
     }
 
-    public function test_when_openrouter_fails_the_new_conversation_and_the_question_are_dropped(): void
+    public function test_when_openrouter_fails_the_new_conversation_and_the_message_are_dropped(): void
     {
         Http::fake(['openrouter.ai/*' => Http::response(['error' => 'boom'], 500)]);
 
         $this->actingAs($this->receptionist)
-            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola'])
-            ->assertRedirect(route('app.dashboard'))
-            ->assertSessionHas('error');
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola'])
+            ->assertOk()
+            ->assertJsonPath('error', 'La inteligencia artificial no pudo responder en este momento (error 500). Inténtalo de nuevo en unos minutos.')
+            ->assertJsonPath('conversation', null);
 
         $this->assertSame(0, AiConversation::query()->count());
         $this->assertSame(0, AiMessage::query()->count());
     }
 
-    public function test_the_question_from_the_dashboard_is_validated(): void
+    public function test_when_openrouter_fails_an_existing_conversation_is_kept_with_the_error(): void
+    {
+        $conversation = $this->conversation();
+        $conversation->addMessage(AiMessageRole::User, ['content' => 'Antes']);
+        $conversation->addMessage(AiMessageRole::Assistant, ['content' => 'Respuesta de antes']);
+        Http::fake(['openrouter.ai/*' => Http::response(['error' => 'boom'], 500)]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola'])
+            ->assertOk()
+            ->assertJsonPath('error', 'La inteligencia artificial no pudo responder en este momento (error 500). Inténtalo de nuevo en unos minutos.')
+            ->assertJsonPath('conversation.id', $conversation->id)
+            ->assertJsonCount(2, 'conversation.timeline');
+
+        $this->assertSame(2, $conversation->messages()->count());
+    }
+
+    public function test_the_widget_message_is_validated(): void
     {
         Http::fake();
 
-        $this->actingAs($this->receptionist)->post(route('app.ai-receptionist.assistant.ask'), ['message' => '   '])
-            ->assertSessionHasErrors(['message' => 'Escribe un mensaje para el asistente.']);
-        $this->actingAs($this->receptionist)->post(route('app.ai-receptionist.assistant.ask'), ['message' => str_repeat('a', 1001)])
-            ->assertSessionHasErrors(['message' => 'El mensaje es muy largo, usa máximo 1,000 caracteres.']);
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '   '])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['content' => 'Escribe un mensaje para el asistente.']);
+
+        $this->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => str_repeat('a', 1001)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['content' => 'El mensaje es muy largo, usa máximo 1,000 caracteres.']);
+
+        $this->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola', 'conversation_id' => 'abc'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('conversation_id');
 
         Http::assertNothingSent();
         $this->assertSame(0, AiConversation::query()->count());
     }
 
-    public function test_a_new_consultation_closes_the_active_assistant_conversations_of_the_hotel_only(): void
+    /**
+     * @return array<string, array{AiConversationStatus, AiConversationChannel}>
+     */
+    public static function conversationsTheWidgetCannotWriteTo(): array
+    {
+        return [
+            'closed' => [AiConversationStatus::Closed, AiConversationChannel::Simulator],
+            'handed off' => [AiConversationStatus::HandedOff, AiConversationChannel::Simulator],
+            'a guest on WhatsApp' => [AiConversationStatus::Active, AiConversationChannel::Whatsapp],
+        ];
+    }
+
+    #[DataProvider('conversationsTheWidgetCannotWriteTo')]
+    public function test_the_widget_cannot_write_to_a_conversation_that_is_not_an_open_assistant_chat(AiConversationStatus $status, AiConversationChannel $channel): void
+    {
+        Http::fake();
+        $conversation = $this->conversation(status: $status, channel: $channel);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola', 'conversation_id' => $conversation->id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['content' => 'Esta conversación ya no está activa, así que no se pueden enviar más mensajes. Inicia una nueva consulta.']);
+
+        Http::assertNothingSent();
+        $this->assertSame(0, AiMessage::query()->count());
+    }
+
+    public function test_a_new_consultation_from_the_widget_closes_the_active_ones_of_the_hotel_only(): void
     {
         $active = $this->conversation();
         $whatsapp = $this->conversation(channel: AiConversationChannel::Whatsapp);
         $ofOtherHotel = $this->conversation($this->hotelB);
 
-        $this->actingAs($this->receptionist)
-            ->post(route('app.ai-receptionist.assistant.reset'))
-            ->assertRedirect(route('app.dashboard'))
-            ->assertSessionHas('success', 'Listo, empezamos una consulta nueva.');
+        $response = $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.conversations.store'))
+            ->assertCreated()
+            ->assertJsonPath('is_configured', true)
+            ->assertJsonPath('conversation.status', 'active')
+            ->assertJsonPath('conversation.panel_can_send', true)
+            ->assertJsonPath('conversation.timeline', []);
 
+        $this->assertNotSame($active->id, $response->json('conversation.id'));
         $this->assertSame(AiConversationStatus::Closed, $active->fresh()->status);
         $this->assertSame(AiConversationStatus::Active, $whatsapp->fresh()->status);
         $this->assertSame(AiConversationStatus::Active, $ofOtherHotel->fresh()->status);
+        $this->assertSame($this->hotelA->id, AiConversation::query()->findOrFail($response->json('conversation.id'))->hotel_id);
 
-        $this->actingAs($this->receptionist)
-            ->get(route('app.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page->where('ai_assistant.active_conversation', null));
+        // The new one is what the widget loads next.
+        $this->getJson(route('app.ai-receptionist.widget.show'))
+            ->assertJsonPath('conversation.id', $response->json('conversation.id'));
     }
 
-    public function test_the_assistant_routes_of_the_dashboard_need_a_front_desk_user(): void
+    public function test_the_widget_routes_need_a_front_desk_user(): void
     {
         Http::fake();
 
-        $this->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola'])->assertRedirect(route('login'));
-        $this->post(route('app.ai-receptionist.assistant.reset'))->assertRedirect(route('login'));
+        $this->getJson(route('app.ai-receptionist.widget.show'))->assertUnauthorized();
+        $this->postJson(route('app.ai-receptionist.widget.conversations.store'))->assertUnauthorized();
+        $this->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola'])->assertUnauthorized();
 
         $this->actingAs($this->housekeeper);
-        $this->get(route('app.dashboard'))->assertForbidden();
-        $this->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola'])->assertForbidden();
-        $this->post(route('app.ai-receptionist.assistant.reset'))->assertForbidden();
+
+        $this->getJson(route('app.dashboard'))->assertForbidden();
+        $this->getJson(route('app.ai-receptionist.widget.show'))->assertForbidden();
+        $this->postJson(route('app.ai-receptionist.widget.conversations.store'))->assertForbidden();
+        $this->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola'])->assertForbidden();
 
         Http::assertNothingSent();
         $this->assertSame(0, AiConversation::query()->count());
+    }
+
+    public function test_the_widget_of_one_hotel_cannot_reach_a_conversation_of_another_hotel(): void
+    {
+        Http::fake();
+        $conversationA = $this->conversation();
+        $conversationA->addMessage(AiMessageRole::User, ['content' => 'Mensaje secreto de A']);
+
+        $this->actingAs($this->ownerB)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Hola', 'conversation_id' => $conversationA->id])
+            ->assertNotFound();
+
+        $this->getJson(route('app.ai-receptionist.widget.show'))
+            ->assertOk()
+            ->assertJsonPath('conversation', null);
+        $this->assertStringNotContainsString('secreto', (string) $this->getJson(route('app.ai-receptionist.widget.show'))->getContent());
+
+        Http::assertNothingSent();
+        $this->assertSame(1, AiMessage::query()->withoutGlobalScopes()->count());
+        $this->assertSame(AiConversationStatus::Active, $conversationA->fresh()->status);
     }
 
     // Internal assistant: tools
@@ -1138,7 +1247,7 @@ class AiReceptionistTest extends TestCase
     }
 
     /**
-     * Asks the assistant from the dashboard and returns the result the tool gave to the model.
+     * Asks the assistant from the widget and returns the result the tool gave to the model.
      *
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
@@ -1148,9 +1257,9 @@ class AiReceptionistTest extends TestCase
         $this->fakeReplies([$this->toolReply($tool, $arguments), $this->textReply('Listo.')]);
 
         $this->actingAs($user ?? $this->receptionist)
-            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Consulta'])
-            ->assertRedirect(route('app.dashboard'))
-            ->assertSessionHasNoErrors();
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Consulta'])
+            ->assertOk()
+            ->assertJsonPath('error', null);
 
         $message = AiMessage::query()->withoutGlobalScopes()->where('role', AiMessageRole::Tool)->latest('id')->firstOrFail();
         $this->assertSame($tool, $message->tool_name);
@@ -1416,32 +1525,27 @@ class AiReceptionistTest extends TestCase
             $this->textReply('Listo.'),
         ]);
 
-        $this->actingAs($this->receptionist)->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Todo']);
+        $response = $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Todo'])
+            ->assertOk();
 
-        $this->actingAs($this->receptionist)
-            ->get(route('app.dashboard'))
-            ->assertInertia(function (Assert $page): void {
-                $timeline = $page->toArray()['props']['ai_assistant']['active_conversation']['timeline'];
+        $timeline = $response->json('conversation.timeline');
 
-                $this->assertSame(
-                    ['Consultó habitaciones', 'Revisó insumos', 'Buscó huésped'],
-                    array_column(array_filter($timeline, fn (array $item): bool => $item['type'] === 'action'), 'label'),
-                );
-                $this->assertStringNotContainsString('SECRETO', json_encode($timeline, JSON_THROW_ON_ERROR));
-            });
+        $this->assertSame(
+            ['Consultó habitaciones', 'Revisó insumos', 'Buscó huésped'],
+            array_values(array_column(array_filter($timeline, fn (array $item): bool => $item['type'] === 'action'), 'label')),
+        );
+        $this->assertStringNotContainsString('SECRETO', json_encode($timeline, JSON_THROW_ON_ERROR));
     }
 
     public function test_a_failed_lookup_shows_a_warning_chip(): void
     {
         $this->fakeReplies([$this->toolReply('search_guests', ['query' => 'x']), $this->textReply('Necesito más datos.')]);
 
-        $this->actingAs($this->receptionist)->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Busca']);
-
         $this->actingAs($this->receptionist)
-            ->get(route('app.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('ai_assistant.active_conversation.timeline.1.label', 'No pudo buscar al huésped')
-                ->where('ai_assistant.active_conversation.timeline.1.tone', 'warning'));
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Busca'])
+            ->assertJsonPath('conversation.timeline.1.label', 'No pudo buscar al huésped')
+            ->assertJsonPath('conversation.timeline.1.tone', 'warning');
     }
 
     // Internal assistant: tenant isolation and channel permissions
