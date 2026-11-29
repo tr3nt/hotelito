@@ -335,16 +335,19 @@ class SuppliesAndMinibarTest extends TestCase
         $report('sufficient');
         Notification::assertSentToTimes($this->owner, LowSupplyAlertNotification::class, 1);
 
-        // Running low again after being restocked is a new alert.
+        // Running low again after being restocked is a new alert, once the supply's 6-hour cooldown is over.
+        $this->travel(7)->hours();
         $report('low');
         Notification::assertSentToTimes($this->owner, LowSupplyAlertNotification::class, 2);
 
         // Worse (out of stock) is a change; the same again is not.
+        $this->travel(7)->hours();
         $report('out_of_stock');
         $report('out_of_stock');
         Notification::assertSentToTimes($this->owner, LowSupplyAlertNotification::class, 3);
 
         // From out of stock to low is still a change toward "low".
+        $this->travel(7)->hours();
         $report('low');
         Notification::assertSentToTimes($this->owner, LowSupplyAlertNotification::class, 4);
         Notification::assertSentToTimes($this->manager, LowSupplyAlertNotification::class, 4);

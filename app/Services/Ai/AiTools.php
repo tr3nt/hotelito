@@ -22,6 +22,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -66,6 +67,17 @@ class AiTools
     private const MAX_NIGHTS = 60;
 
     private const MAX_OPTIONS = 20;
+
+    /**
+     * Report emails go out through a provider with a daily quota (Brevo), so each person and each hotel has a ceiling.
+     */
+    public const REPORT_EMAILS_PER_USER = 5;
+
+    public const REPORT_EMAILS_USER_DECAY = 3600;
+
+    public const REPORT_EMAILS_PER_HOTEL = 20;
+
+    public const REPORT_EMAILS_HOTEL_DECAY = 86400;
 
     public function __construct(
         private CheckRoomAvailabilityAction $availability,
@@ -625,8 +637,16 @@ class AiTools
             return $this->failure(__('ai.tool.report_limit'));
         }
 
-        $context->reportEmailsSent++;
         $hotel = $conversation->hotel;
+        $userKey = self::reportEmailUserKey($user->id);
+        $hotelKey = self::reportEmailHotelKey($hotel->id);
+
+        // Nothing is counted yet: a request refused here, or one that failed validation or permissions above, never uses up the quota.
+        if ($limited = $this->reportEmailLimitMessage($userKey, $hotelKey)) {
+            return $this->failure($limited);
+        }
+
+        $context->reportEmailsSent++;
 
         try {
             Mail::to($data['recipient_email'])->send(new HotelReportMail($hotel, $type, $user, $this->reports->build($hotel, $type)));
@@ -642,6 +662,10 @@ class AiTools
             return $this->failure(__('ai.tool.report_failed'));
         }
 
+        // Only a report that really went out counts against the limits.
+        RateLimiter::hit($userKey, self::REPORT_EMAILS_USER_DECAY);
+        RateLimiter::hit($hotelKey, self::REPORT_EMAILS_HOTEL_DECAY);
+
         return [
             'ok' => true,
             'report_type' => $type->value,
@@ -649,6 +673,51 @@ class AiTools
             'recipient_email' => $data['recipient_email'],
             'message' => __('ai.tool.report_sent', ['report' => $type->label(), 'email' => $data['recipient_email']]),
         ];
+    }
+
+    public static function reportEmailUserKey(int $userId): string
+    {
+        return "ai-report-email:user:{$userId}";
+    }
+
+    public static function reportEmailHotelKey(int $hotelId): string
+    {
+        return "ai-report-email:hotel:{$hotelId}";
+    }
+
+    /**
+     * The message for the model when the person or the hotel has used up their report emails, with how long is left
+     * until the next one (the longest wait when both are used up). Null while both have room.
+     */
+    private function reportEmailLimitMessage(string $userKey, string $hotelKey): ?string
+    {
+        $userBlocked = RateLimiter::tooManyAttempts($userKey, self::REPORT_EMAILS_PER_USER);
+        $hotelBlocked = RateLimiter::tooManyAttempts($hotelKey, self::REPORT_EMAILS_PER_HOTEL);
+
+        if (! $userBlocked && ! $hotelBlocked) {
+            return null;
+        }
+
+        $userWait = $userBlocked ? RateLimiter::availableIn($userKey) : 0;
+        $hotelWait = $hotelBlocked ? RateLimiter::availableIn($hotelKey) : 0;
+
+        return $hotelWait > $userWait
+            ? __('ai.tool.report_hotel_limit', ['max' => self::REPORT_EMAILS_PER_HOTEL, 'wait' => $this->waitText($hotelWait)])
+            : __('ai.tool.report_user_limit', ['max' => self::REPORT_EMAILS_PER_USER, 'wait' => $this->waitText($userWait)]);
+    }
+
+    /**
+     * An approximate wait for people, always rounded up: "menos de un minuto", "35 minutos", "3 horas".
+     */
+    private function waitText(int $seconds): string
+    {
+        if ($seconds <= 60) {
+            return __('ai.tool.wait.less_than_a_minute');
+        }
+
+        return $seconds < 3600
+            ? trans_choice('ai.tool.wait.minutes', (int) ceil($seconds / 60))
+            : trans_choice('ai.tool.wait.hours', (int) ceil($seconds / 3600));
     }
 
     private function canSendReport(User $user, HotelReportType $type): bool

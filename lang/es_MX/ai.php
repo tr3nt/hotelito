@@ -46,6 +46,13 @@ return [
         'report_sent' => 'El reporte «:report» se envió a :email.',
         'report_forbidden' => 'No tienes permiso para enviar el reporte «:report». Avísalo con amabilidad.',
         'report_limit' => 'Ya se envió un reporte por correo con este mensaje. Si necesita otro, que lo pida en un mensaje nuevo.',
+        'report_user_limit' => 'La persona ya envió el máximo de :max reportes por correo en esta hora y no se envió nada. Podrá enviar otro en aproximadamente :wait. Explícaselo con amabilidad.',
+        'report_hotel_limit' => 'El hotel ya alcanzó el máximo de :max reportes por correo de hoy y no se envió nada. Podrán enviar otro en aproximadamente :wait. Explícaselo con amabilidad.',
+        'wait' => [
+            'less_than_a_minute' => 'menos de un minuto',
+            'minutes' => ':count minuto|:count minutos',
+            'hours' => ':count hora|:count horas',
+        ],
         'report_failed' => 'No se pudo enviar el correo, probablemente porque el envío de correos del hotel no está configurado o falló. Avisa que el reporte no se envió y que se puede intentar de nuevo más tarde.',
         'handed_off' => 'La conversación se transfirió a recepción. Avisa al cliente que una persona lo atenderá pronto.',
         'dates' => [
