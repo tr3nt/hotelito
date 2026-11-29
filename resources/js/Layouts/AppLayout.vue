@@ -63,7 +63,7 @@ const navItems = computed(() => [
         visible: can.value.access_front_desk === true,
     },
     {
-        title: 'Recepcionista IA',
+        title: 'Asistente IA',
         icon: 'mdi-robot-outline',
         href: '/app/ai-receptionist',
         active: page.url.startsWith('/app/ai-receptionist'),

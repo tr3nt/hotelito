@@ -9,6 +9,9 @@ use App\Enums\AiConversationStatus;
 use App\Enums\AiMessageRole;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
+use App\Enums\RoomStatus;
+use App\Enums\SupplyCategory;
+use App\Enums\SupplyStatus;
 use App\Enums\UserRole;
 use App\Models\AiConversation;
 use App\Models\AiMessage;
@@ -17,7 +20,9 @@ use App\Models\Hotel;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Models\Supply;
 use App\Models\User;
+use App\Services\Ai\AiReceptionistService;
 use App\Services\Ai\AiTools;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -224,7 +229,7 @@ class AiReceptionistTest extends TestCase
                 ->where('timeline.1.content', '¡Hola! Bienvenido a Posada Los Arcos. ¿Para qué fechas te gustaría hospedarte?'));
     }
 
-    public function test_the_request_to_openrouter_carries_the_hotel_prompt_and_the_tools(): void
+    public function test_the_request_to_openrouter_carries_the_internal_assistant_prompt_and_its_tools(): void
     {
         $this->fakeReplies([$this->textReply('Hola')]);
 
@@ -241,22 +246,64 @@ class AiReceptionistTest extends TestCase
             $this->assertSame('system', $system['role']);
             $this->assertSame('user', $data['messages'][1]['role']);
             $this->assertSame(
-                ['check_availability', 'create_pending_reservation', 'handoff_to_human'],
+                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary'],
                 array_column(array_column($data['tools'], 'function'), 'name'),
             );
 
             foreach ([
-                'Posada Los Arcos', 'Real de Catorce', 'San Luis Potosí', 'Calle Constitución 24', '+52 488 123 4567',
+                'Asistente Operativo interno de Hotelito',
+                'Estás ayudando a '.$this->owner->name.' (Dueño) en «Posada Los Arcos»',
+                'Real de Catorce', 'San Luis Potosí', 'Calle Constitución 24', '+52 488 123 4567',
                 '28/11/2026', '2026-11-28', '15:00', '12:00', 'Cancelación gratuita hasta 3 días antes.',
                 'No se permite fumar', 'Aceptamos mascotas pequeñas con costo de $200 MXN.',
                 'Habitación Estándar', 'hasta 2 personas', '950.00 MXN', 'Suite Los Arcos', '1,650.00 MXN',
+                'DD/MM/AAAA', 'Nunca inventes disponibilidad, estados de habitaciones, datos de huéspedes ni existencias de insumos',
+                'confirma con el usuario', 'ya dio todos esos datos de forma explícita',
             ] as $expected) {
                 $this->assertStringContainsString($expected, $system['content']);
             }
 
+            // The internal assistant does not talk to tourists and cannot hand the chat to a person.
+            $this->assertStringNotContainsString('recepcionista virtual', $system['content']);
+            $this->assertStringNotContainsString('handoff_to_human', $system['content']);
+
             // Inactive room types and other hotels' catalog never reach the prompt.
             $this->assertStringNotContainsString('Tipo Retirado', $system['content']);
             $this->assertStringNotContainsString('Casa Bugambilia', $system['content']);
+
+            return true;
+        });
+    }
+
+    public function test_the_prompt_names_the_role_of_each_team_member(): void
+    {
+        $this->fakeReplies([$this->textReply('Hola')]);
+
+        $this->sendMessage($this->receptionist, $this->conversation(), 'Hola');
+
+        Http::assertSent(fn (Request $request): bool => str_contains(
+            $request->data()['messages'][0]['content'],
+            'Estás ayudando a '.$this->receptionist->name.' (Recepcionista) en «Posada Los Arcos»',
+        ));
+    }
+
+    public function test_whatsapp_chats_keep_the_guest_receptionist_prompt_and_tools(): void
+    {
+        $this->fakeReplies([$this->textReply('¡Hola! ¿Para qué fechas?')]);
+
+        app(AiReceptionistService::class)->reply($this->conversation(channel: AiConversationChannel::Whatsapp), 'Hola, ¿tienen lugar?');
+
+        Http::assertSent(function (Request $request): bool {
+            $data = $request->data();
+            $system = $data['messages'][0]['content'];
+
+            $this->assertSame(
+                ['check_availability', 'create_pending_reservation', 'handoff_to_human'],
+                array_column(array_column($data['tools'], 'function'), 'name'),
+            );
+            $this->assertStringContainsString('recepcionista virtual de «Posada Los Arcos»', $system);
+            $this->assertStringContainsString('Habitación Estándar', $system);
+            $this->assertStringNotContainsString('Asistente Operativo interno', $system);
 
             return true;
         });
@@ -267,7 +314,7 @@ class AiReceptionistTest extends TestCase
         Http::fake();
         $conversation = $this->conversation();
 
-        $this->sendMessage($this->owner, $conversation, '   ')->assertSessionHasErrors(['message' => 'Escribe un mensaje para la recepcionista.']);
+        $this->sendMessage($this->owner, $conversation, '   ')->assertSessionHasErrors(['message' => 'Escribe un mensaje para el asistente.']);
         $this->sendMessage($this->owner, $conversation, str_repeat('a', 1001))->assertSessionHasErrors(['message' => 'El mensaje es muy largo, usa máximo 1,000 caracteres.']);
 
         Http::assertNothingSent();
@@ -431,7 +478,7 @@ class AiReceptionistTest extends TestCase
         $this->assertSame('1900.00', $reservation->total_amount);
         $this->assertSame('0.00', $reservation->paid_amount);
         $this->assertStringContainsString('Llegamos tarde.', $reservation->notes);
-        $this->assertStringContainsString('recepcionista IA', $reservation->notes);
+        $this->assertStringContainsString('Creada por el Asistente IA.', $reservation->notes);
 
         $result = json_decode(AiMessage::query()->where('role', AiMessageRole::Tool)->firstOrFail()->content, true, flags: JSON_THROW_ON_ERROR);
 
@@ -442,7 +489,8 @@ class AiReceptionistTest extends TestCase
         $this->assertSame('$1,900.00 MXN', $result['balance_formatted']);
         $this->assertSame('Pendiente', $result['status']);
 
-        $this->assertSame('Lucía Ramírez', $conversation->fresh()->guest_name);
+        // The guest who booked is not the person talking to the team's assistant.
+        $this->assertNull($conversation->fresh()->guest_name);
 
         $this->actingAs($this->receptionist)
             ->get(route('app.ai-receptionist.index', ['conversation' => $conversation->id]))
@@ -457,7 +505,11 @@ class AiReceptionistTest extends TestCase
 
         $this->runTool($conversation, 'create_pending_reservation', $this->reservationArguments($this->room102));
 
-        $this->assertSame(ReservationSource::Whatsapp, Reservation::query()->where('room_id', $this->room102->id)->firstOrFail()->source);
+        $reservation = Reservation::query()->where('room_id', $this->room102->id)->firstOrFail();
+
+        $this->assertSame(ReservationSource::Whatsapp, $reservation->source);
+        $this->assertStringContainsString('recepcionista IA (WhatsApp)', $reservation->notes);
+        $this->assertSame('Lucía Ramírez', $conversation->fresh()->guest_name);
     }
 
     public function test_an_existing_guest_is_reused_by_phone_number(): void
@@ -558,9 +610,9 @@ class AiReceptionistTest extends TestCase
             $this->toolReply('handoff_to_human', ['reason' => 'Quiere cancelar una reserva existente.']),
             $this->textReply('Ya avisé a recepción, en un momento te atienden.'),
         ]);
-        $conversation = $this->conversation();
+        $conversation = $this->conversation(channel: AiConversationChannel::Whatsapp);
 
-        $this->sendMessage($this->receptionist, $conversation, 'Quiero hablar con alguien')->assertSessionHasNoErrors();
+        app(AiReceptionistService::class)->reply($conversation, 'Quiero hablar con alguien');
 
         $this->assertSame(AiConversationStatus::HandedOff, $conversation->fresh()->status);
 
@@ -582,7 +634,7 @@ class AiReceptionistTest extends TestCase
         $this->actingAs($this->receptionist)
             ->postJson(route('app.ai-receptionist.messages.store', $conversation), ['message' => 'Hola'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['message' => 'Esta conversación ya no está activa, así que no se pueden enviar más mensajes. Inicia una nueva conversación de prueba.']);
+            ->assertJsonValidationErrors(['message' => 'Esta conversación ya no está activa, así que no se pueden enviar más mensajes. Inicia una nueva consulta.']);
 
         Http::assertNothingSent();
         $this->assertSame(0, AiMessage::query()->count());
@@ -630,7 +682,7 @@ class AiReceptionistTest extends TestCase
 
         $this->sendMessage($this->owner, $conversation)
             ->assertRedirect()
-            ->assertSessionHas('error', 'Falta configurar la llave de OpenRouter (OPENROUTER_API_KEY) para que la recepcionista IA pueda responder.');
+            ->assertSessionHas('error', 'Falta configurar la llave de OpenRouter (OPENROUTER_API_KEY) para que la inteligencia artificial pueda responder.');
 
         Http::assertNothingSent();
         $this->assertSame(0, AiMessage::query()->count());
@@ -678,7 +730,7 @@ class AiReceptionistTest extends TestCase
         $this->actingAs($this->owner)
             ->put(route('app.ai-receptionist.instructions.update'), ['ai_instructions' => 'El desayuno es de 8:00 a 10:30.'])
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('success', 'Guardamos las instrucciones para la recepcionista IA.');
+            ->assertSessionHas('success', 'Guardamos las instrucciones para el Asistente IA.');
 
         $this->assertSame('El desayuno es de 8:00 a 10:30.', $this->hotelA->fresh()->ai_instructions);
         $this->assertNull($this->hotelB->fresh()->ai_instructions);
@@ -812,5 +864,703 @@ class AiReceptionistTest extends TestCase
         Http::assertNothingSent();
         $this->assertSame(0, AiMessage::query()->withoutGlobalScopes()->count());
         $this->assertSame(AiConversationStatus::Active, $conversationA->fresh()->status);
+    }
+
+    // Internal assistant: dashboard
+
+    /**
+     * @return array<string, array{UserRole}>
+     */
+    public static function frontDeskRoles(): array
+    {
+        return [
+            'owner' => [UserRole::Owner],
+            'manager' => [UserRole::Manager],
+            'receptionist' => [UserRole::Receptionist],
+        ];
+    }
+
+    #[DataProvider('frontDeskRoles')]
+    public function test_the_dashboard_delivers_the_assistant_configuration_and_the_active_conversation(UserRole $role): void
+    {
+        $user = User::factory()->for($this->hotelA)->role($role)->create();
+        $conversation = $this->conversation();
+        $conversation->addMessage(AiMessageRole::User, ['content' => '¿Qué habitaciones están libres hoy?']);
+        $conversation->addMessage(AiMessageRole::Assistant, [
+            'content' => null,
+            'tool_calls' => [['id' => 'call_1', 'type' => 'function', 'function' => ['name' => 'get_rooms_status', 'arguments' => '{"filter":"all"}']]],
+        ]);
+        $conversation->addMessage(AiMessageRole::Tool, [
+            'content' => json_encode(['ok' => true, 'rooms' => [['room_id' => 77]]]),
+            'tool_call_id' => 'call_1',
+            'tool_name' => 'get_rooms_status',
+        ]);
+        $conversation->addMessage(AiMessageRole::Assistant, ['content' => 'Hoy están libres la 102 y la 201.']);
+
+        $this->actingAs($user)
+            ->get(route('app.dashboard'))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use ($conversation): void {
+                $page->component('App/Dashboard')
+                    ->where('ai_assistant.is_configured', true)
+                    ->where('ai_assistant.active_conversation.id', $conversation->id)
+                    ->where('ai_assistant.active_conversation.panel_can_send', true)
+                    ->where('ai_assistant.active_conversation.timeline.0.role', 'user')
+                    ->where('ai_assistant.active_conversation.timeline.0.content', '¿Qué habitaciones están libres hoy?')
+                    ->where('ai_assistant.active_conversation.timeline.1.type', 'action')
+                    ->where('ai_assistant.active_conversation.timeline.1.label', 'Consultó habitaciones')
+                    ->where('ai_assistant.active_conversation.timeline.2.content', 'Hoy están libres la 102 y la 201.')
+                    ->has('ai_assistant.active_conversation.timeline', 3);
+
+                // The chat shows a chip for the action, never the raw data of the tool.
+                $json = json_encode($page->toArray()['props']['ai_assistant'], JSON_THROW_ON_ERROR);
+                foreach (['room_id', 'tool_call_id', 'tool_calls', 'arguments'] as $leak) {
+                    $this->assertStringNotContainsString($leak, $json);
+                }
+            });
+    }
+
+    public function test_the_dashboard_has_no_active_conversation_until_the_first_question(): void
+    {
+        $this->actingAs($this->receptionist)
+            ->get(route('app.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ai_assistant.is_configured', true)
+                ->where('ai_assistant.active_conversation', null));
+
+        config(['services.openrouter.api_key' => null]);
+
+        $this->actingAs($this->receptionist)
+            ->get(route('app.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('ai_assistant.is_configured', false));
+    }
+
+    public function test_the_dashboard_shows_the_latest_active_assistant_conversation_of_the_hotel_only(): void
+    {
+        $older = $this->conversation();
+        $older->forceFill(['last_message_at' => now()->subDay()])->save();
+        $this->conversation(status: AiConversationStatus::Closed);
+        $this->conversation(channel: AiConversationChannel::Whatsapp)->forceFill(['last_message_at' => now()->addHour()])->save();
+        $conversationB = $this->conversation($this->hotelB);
+        $conversationB->addMessage(AiMessageRole::User, ['content' => 'Mensaje secreto de B']);
+        $latest = $this->conversation();
+
+        $this->actingAs($this->receptionist)
+            ->get(route('app.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('ai_assistant.active_conversation.id', $latest->id));
+
+        $this->actingAs($this->ownerB)
+            ->get(route('app.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ai_assistant.active_conversation.id', $conversationB->id)
+                ->where('ai_assistant.active_conversation.timeline.0.content', 'Mensaje secreto de B'));
+    }
+
+    // Internal assistant: asking from the dashboard
+
+    public function test_the_first_question_from_the_dashboard_starts_the_conversation_and_stays_on_the_dashboard(): void
+    {
+        $this->fakeReplies([$this->textReply('Hoy están libres la 102 y la 201.'), $this->textReply('Con gusto.')]);
+
+        $this->actingAs($this->receptionist)
+            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => '¿Qué habitaciones están libres hoy?'])
+            ->assertRedirect(route('app.dashboard'))
+            ->assertSessionHasNoErrors();
+
+        $conversation = AiConversation::query()->firstOrFail();
+        $this->assertSame($this->hotelA->id, $conversation->hotel_id);
+        $this->assertSame(AiConversationChannel::Simulator, $conversation->channel);
+        $this->assertSame(AiConversationStatus::Active, $conversation->status);
+        $this->assertSame(['user', 'assistant'], AiMessage::query()->orderBy('id')->get()->map(fn (AiMessage $message): string => $message->role->value)->all());
+
+        // The next question continues the same conversation.
+        $this->actingAs($this->manager)
+            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Gracias'])
+            ->assertRedirect(route('app.dashboard'));
+
+        $this->assertSame(1, AiConversation::query()->count());
+        $this->assertSame(4, AiMessage::query()->where('ai_conversation_id', $conversation->id)->count());
+    }
+
+    public function test_the_question_from_the_dashboard_tells_the_model_who_is_asking(): void
+    {
+        $this->fakeReplies([$this->textReply('Hola')]);
+
+        $this->actingAs($this->manager)->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola']);
+
+        Http::assertSent(fn (Request $request): bool => str_contains(
+            $request->data()['messages'][0]['content'],
+            'Estás ayudando a '.$this->manager->name.' (Encargado) en «Posada Los Arcos»',
+        ));
+    }
+
+    public function test_a_question_without_the_api_key_creates_nothing(): void
+    {
+        Http::fake();
+        config(['services.openrouter.api_key' => null]);
+
+        $this->actingAs($this->receptionist)
+            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola'])
+            ->assertRedirect(route('app.dashboard'))
+            ->assertSessionHas('error', 'Falta configurar la llave de OpenRouter (OPENROUTER_API_KEY) para que la inteligencia artificial pueda responder.');
+
+        Http::assertNothingSent();
+        $this->assertSame(0, AiConversation::query()->count());
+        $this->assertSame(0, AiMessage::query()->count());
+    }
+
+    public function test_when_openrouter_fails_the_new_conversation_and_the_question_are_dropped(): void
+    {
+        Http::fake(['openrouter.ai/*' => Http::response(['error' => 'boom'], 500)]);
+
+        $this->actingAs($this->receptionist)
+            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola'])
+            ->assertRedirect(route('app.dashboard'))
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, AiConversation::query()->count());
+        $this->assertSame(0, AiMessage::query()->count());
+    }
+
+    public function test_the_question_from_the_dashboard_is_validated(): void
+    {
+        Http::fake();
+
+        $this->actingAs($this->receptionist)->post(route('app.ai-receptionist.assistant.ask'), ['message' => '   '])
+            ->assertSessionHasErrors(['message' => 'Escribe un mensaje para el asistente.']);
+        $this->actingAs($this->receptionist)->post(route('app.ai-receptionist.assistant.ask'), ['message' => str_repeat('a', 1001)])
+            ->assertSessionHasErrors(['message' => 'El mensaje es muy largo, usa máximo 1,000 caracteres.']);
+
+        Http::assertNothingSent();
+        $this->assertSame(0, AiConversation::query()->count());
+    }
+
+    public function test_a_new_consultation_closes_the_active_assistant_conversations_of_the_hotel_only(): void
+    {
+        $active = $this->conversation();
+        $whatsapp = $this->conversation(channel: AiConversationChannel::Whatsapp);
+        $ofOtherHotel = $this->conversation($this->hotelB);
+
+        $this->actingAs($this->receptionist)
+            ->post(route('app.ai-receptionist.assistant.reset'))
+            ->assertRedirect(route('app.dashboard'))
+            ->assertSessionHas('success', 'Listo, empezamos una consulta nueva.');
+
+        $this->assertSame(AiConversationStatus::Closed, $active->fresh()->status);
+        $this->assertSame(AiConversationStatus::Active, $whatsapp->fresh()->status);
+        $this->assertSame(AiConversationStatus::Active, $ofOtherHotel->fresh()->status);
+
+        $this->actingAs($this->receptionist)
+            ->get(route('app.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('ai_assistant.active_conversation', null));
+    }
+
+    public function test_the_assistant_routes_of_the_dashboard_need_a_front_desk_user(): void
+    {
+        Http::fake();
+
+        $this->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola'])->assertRedirect(route('login'));
+        $this->post(route('app.ai-receptionist.assistant.reset'))->assertRedirect(route('login'));
+
+        $this->actingAs($this->housekeeper);
+        $this->get(route('app.dashboard'))->assertForbidden();
+        $this->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Hola'])->assertForbidden();
+        $this->post(route('app.ai-receptionist.assistant.reset'))->assertForbidden();
+
+        Http::assertNothingSent();
+        $this->assertSame(0, AiConversation::query()->count());
+    }
+
+    // Internal assistant: tools
+
+    /**
+     * Today is 28/11/2026 at Posada Los Arcos:
+     * 101 has Marta Solís checked in until 30/11, 102 is reserved for Luis Pérez arriving today, 103 is clean and free,
+     * 201 is being cleaned after Ana Torres left today and 202 is under maintenance.
+     */
+    private function operatingDay(): void
+    {
+        $this->room($this->standard, '103');
+        $this->room($this->suite, '202')->update(['status' => RoomStatus::Maintenance]);
+        $this->room201->update(['status' => RoomStatus::Cleaning]);
+
+        $marta = Guest::factory()->for($this->hotelA)->vip()->create([
+            'first_name' => 'Marta', 'last_name' => 'Solís', 'document_number' => null, 'phone' => '55 4000 1111', 'email' => 'marta.solis@example.com', 'notes' => 'Prefiere almohada firme.',
+        ]);
+        $luis = Guest::factory()->for($this->hotelA)->create(['first_name' => 'Luis', 'last_name' => 'Pérez', 'document_number' => null, 'phone' => '55 4000 2222']);
+        $ana = Guest::factory()->for($this->hotelA)->create(['first_name' => 'Ana', 'last_name' => 'Torres', 'document_number' => null, 'phone' => '55 4000 3333']);
+
+        $stay = fn (Room $room, Guest $guest, string $code, string $from, string $to, ReservationStatus $status, float $paid = 0) => Reservation::factory()
+            ->for($this->hotelA)
+            ->state(['nightly_rate' => 950])
+            ->between($from, $to)
+            ->withStatus($status)
+            ->create(['room_id' => $room->id, 'guest_id' => $guest->id, 'code' => $code, 'paid_amount' => $paid]);
+
+        $stay($this->room101, $marta, 'RES-1001', '2026-11-26', '2026-11-30', ReservationStatus::CheckedIn, 1000);
+        $stay($this->room102, $luis, 'RES-1002', '2026-11-28', '2026-11-30', ReservationStatus::Confirmed);
+        $stay($this->room201, $ana, 'RES-1003', '2026-11-26', '2026-11-28', ReservationStatus::CheckedOut, 1900);
+
+        $supply = fn (string $name, SupplyStatus $status, SupplyCategory $category = SupplyCategory::Bathroom, ?string $notes = null, bool $active = true) => Supply::factory()
+            ->for($this->hotelA)
+            ->create(['name' => $name, 'status' => $status, 'category' => $category, 'notes' => $notes, 'is_active' => $active]);
+
+        $supply('Shampoo', SupplyStatus::Low, notes: 'Quedan 3 cajas.')
+            ->forceFill(['status_updated_at' => CarbonImmutable::parse('2026-11-27 18:30:00', 'America/Mexico_City')->setTimezone(config('app.timezone'))])->save();
+        $supply('Papel higiénico', SupplyStatus::OutOfStock);
+        $supply('Cloro', SupplyStatus::OutOfStock, SupplyCategory::Cleaning);
+        $supply('Toallas', SupplyStatus::Sufficient, SupplyCategory::Linens);
+        $supply('Jabón retirado', SupplyStatus::OutOfStock, active: false);
+
+        $this->otherHotelOperatingDay();
+    }
+
+    /**
+     * Everything of Hotel B carries the word "SECRETO", so any leak is easy to spot.
+     */
+    private function otherHotelOperatingDay(): void
+    {
+        $roomB = Room::factory()->for($this->hotelB)->create(['name' => 'SECRETO-B1', 'status' => RoomStatus::Cleaning]);
+        $guestB = Guest::factory()->for($this->hotelB)->create([
+            'first_name' => 'Marta', 'last_name' => 'SECRETO', 'document_number' => null, 'phone' => '55 4000 1111', 'email' => 'secreto@hotelb.test', 'notes' => 'Nota SECRETO',
+        ]);
+
+        foreach ([ReservationStatus::CheckedIn, ReservationStatus::Confirmed] as $index => $status) {
+            Reservation::factory()->for($this->hotelB)->between($index === 0 ? '2026-11-26' : '2026-11-28', '2026-11-30')->withStatus($status)
+                ->create(['room_id' => $roomB->id, 'guest_id' => $guestB->id, 'code' => 'RES-SECRETO'.$index]);
+        }
+
+        Reservation::factory()->for($this->hotelB)->between('2026-11-26', '2026-11-28')->withStatus(ReservationStatus::CheckedOut)
+            ->create(['room_id' => $roomB->id, 'guest_id' => $guestB->id, 'code' => 'RES-SECRETO2']);
+
+        Supply::factory()->for($this->hotelB)->withStatus(SupplyStatus::OutOfStock)->create(['name' => 'Insumo SECRETO']);
+        Supply::factory()->for($this->hotelB)->withStatus(SupplyStatus::Low)->create(['name' => 'Otro insumo SECRETO']);
+    }
+
+    /**
+     * Asks the assistant from the dashboard and returns the result the tool gave to the model.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function askAssistantToUse(string $tool, array $arguments = [], ?User $user = null): array
+    {
+        $this->fakeReplies([$this->toolReply($tool, $arguments), $this->textReply('Listo.')]);
+
+        $this->actingAs($user ?? $this->receptionist)
+            ->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Consulta'])
+            ->assertRedirect(route('app.dashboard'))
+            ->assertSessionHasNoErrors();
+
+        $message = AiMessage::query()->withoutGlobalScopes()->where('role', AiMessageRole::Tool)->latest('id')->firstOrFail();
+        $this->assertSame($tool, $message->tool_name);
+
+        return json_decode($message->content, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function test_get_rooms_status_lists_occupied_rooms_with_guest_and_departure_and_free_rooms_with_their_cleaning_state(): void
+    {
+        $this->operatingDay();
+
+        $result = $this->askAssistantToUse('get_rooms_status');
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('28/11/2026', $result['date']);
+        $this->assertSame(5, $result['active_rooms']);
+        $this->assertSame(['occupied' => 1, 'reserved_today' => 1, 'free' => 3], $result['counts']);
+
+        $rooms = collect($result['rooms'])->keyBy('room_name');
+        $this->assertEqualsCanonicalizing(['101', '102', '103', '201', '202'], $rooms->keys()->all());
+
+        $occupied = $rooms['101'];
+        $this->assertSame('occupied', $occupied['occupancy']);
+        $this->assertSame('Marta Solís', $occupied['guest_name']);
+        $this->assertSame('30/11/2026', $occupied['check_out_date']);
+        $this->assertSame('RES-1001', $occupied['reservation_code']);
+        $this->assertSame('Habitación Estándar', $occupied['room_type']);
+
+        $this->assertSame('reserved', $rooms['102']['occupancy']);
+        $this->assertSame('Luis Pérez', $rooms['102']['guest_name']);
+
+        $this->assertSame('free', $rooms['103']['occupancy']);
+        $this->assertSame('Limpia / Lista', $rooms['103']['physical_status_label']);
+        $this->assertArrayNotHasKey('guest_name', $rooms['103']);
+
+        $this->assertSame('free', $rooms['201']['occupancy']);
+        $this->assertSame('cleaning', $rooms['201']['physical_status']);
+        $this->assertSame('En limpieza', $rooms['201']['physical_status_label']);
+
+        $this->assertSame('Mantenimiento', $rooms['202']['physical_status_label']);
+    }
+
+    /**
+     * @return array<string, array{string, list<string>}>
+     */
+    public static function roomFilters(): array
+    {
+        return [
+            'occupied' => ['occupied', ['101']],
+            'available today' => ['available_today', ['103', '201', '202']],
+            'cleaning' => ['cleaning', ['201']],
+            'maintenance' => ['maintenance', ['202']],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $expected
+     */
+    #[DataProvider('roomFilters')]
+    public function test_get_rooms_status_filters_the_rooms(string $filter, array $expected): void
+    {
+        $this->operatingDay();
+        // A room that is out of service can never be sold, so it is never "available today".
+        $this->room($this->standard, '301')->update(['status' => RoomStatus::OutOfService]);
+
+        $result = $this->askAssistantToUse('get_rooms_status', ['filter' => $filter]);
+
+        $this->assertSame($filter, $result['filter']);
+        $this->assertEqualsCanonicalizing($expected, array_column($result['rooms'], 'room_name'));
+    }
+
+    public function test_get_rooms_status_rejects_an_unknown_filter_and_never_lists_inactive_rooms(): void
+    {
+        $this->operatingDay();
+        $this->room($this->standard, '999')->update(['is_active' => false]);
+
+        $invalid = $this->runTool($this->conversation(), 'get_rooms_status', ['filter' => 'everything']);
+
+        $this->assertFalse($invalid['ok']);
+        $this->assertStringContainsString('available_today', $invalid['error']);
+
+        $result = $this->runTool($this->conversation(), 'get_rooms_status', []);
+
+        $this->assertNotContains('999', array_column($result['rooms'], 'room_name'));
+    }
+
+    public function test_search_guests_finds_guests_of_the_hotel_with_their_data_and_latest_reservations(): void
+    {
+        $this->operatingDay();
+        $marta = Guest::query()->where('first_name', 'Marta')->firstOrFail();
+
+        // Three more stays: only the three most recent come back, newest first.
+        foreach (['2026-01-10' => 'RES-2001', '2026-03-10' => 'RES-2002', '2026-05-10' => 'RES-2003'] as $from => $code) {
+            Reservation::factory()->for($this->hotelA)->state(['nightly_rate' => 950])
+                ->between($from, CarbonImmutable::parse($from)->addDays(2)->toDateString())->withStatus(ReservationStatus::CheckedOut)
+                ->create(['room_id' => $this->room102->id, 'guest_id' => $marta->id, 'code' => $code, 'paid_amount' => 1900]);
+        }
+
+        $result = $this->askAssistantToUse('search_guests', ['query' => 'solis marta']);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(1, $result['count']);
+
+        $guest = $result['guests'][0];
+        $this->assertSame('Marta Solís', $guest['name']);
+        $this->assertSame('55 4000 1111', $guest['phone']);
+        $this->assertSame('marta.solis@example.com', $guest['email']);
+        $this->assertTrue($guest['is_vip']);
+        $this->assertSame('Prefiere almohada firme.', $guest['notes']);
+        $this->assertSame(['RES-1001', 'RES-2003', 'RES-2002'], array_column($guest['recent_reservations'], 'reservation_code'));
+
+        $current = $guest['recent_reservations'][0];
+        $this->assertSame('101', $current['room_name']);
+        $this->assertSame('26/11/2026', $current['check_in_date']);
+        $this->assertSame('30/11/2026', $current['check_out_date']);
+        $this->assertSame('Hospedado', $current['status']);
+        $this->assertSame('$2,800.00 MXN', $current['balance_due_formatted']);
+        $this->assertEquals(2800, $current['balance_due']);
+        $this->assertSame('$0.00 MXN', $guest['recent_reservations'][1]['balance_due_formatted']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function guestQueries(): array
+    {
+        return [
+            'first name' => ['Marta'],
+            'last name' => ['Solís'],
+            'phone' => ['4000 1111'],
+            'email' => ['marta.solis@'],
+        ];
+    }
+
+    #[DataProvider('guestQueries')]
+    public function test_search_guests_matches_name_last_name_phone_and_email(string $query): void
+    {
+        $this->operatingDay();
+
+        $result = $this->runTool($this->conversation(), 'search_guests', ['query' => $query]);
+
+        $this->assertSame(['Marta Solís'], array_column($result['guests'], 'name'));
+    }
+
+    public function test_search_guests_returns_at_most_ten_matches_and_handles_no_results_and_short_queries(): void
+    {
+        Guest::factory()->for($this->hotelA)->count(12)->sequence(fn ($sequence) => ['first_name' => 'Persona'.$sequence->index])->create(['last_name' => 'Duplicada']);
+        $conversation = $this->conversation();
+
+        $many = $this->runTool($conversation, 'search_guests', ['query' => 'Duplicada']);
+
+        $this->assertSame(10, $many['count']);
+        $this->assertCount(10, $many['guests']);
+        $this->assertStringContainsString('Hay más de 10 coincidencias', $many['message']);
+
+        $none = $this->runTool($conversation, 'search_guests', ['query' => 'Inexistente']);
+
+        $this->assertTrue($none['ok']);
+        $this->assertSame([], $none['guests']);
+        $this->assertSame('No encontramos huéspedes con esa búsqueda en este hotel.', $none['message']);
+
+        $short = $this->runTool($conversation, 'search_guests', ['query' => ' a ']);
+
+        $this->assertFalse($short['ok']);
+        $this->assertSame('Escribe al menos 2 caracteres para buscar un huésped.', $short['error']);
+        $this->assertFalse($this->runTool($conversation, 'search_guests', [])['ok']);
+    }
+
+    public function test_check_supplies_returns_the_real_state_of_the_active_supplies_of_the_hotel(): void
+    {
+        $this->operatingDay();
+
+        $result = $this->askAssistantToUse('check_supplies');
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(4, $result['count']);
+        // What needs restocking comes first, and retired supplies never show up.
+        $this->assertSame(['Cloro', 'Papel higiénico', 'Shampoo', 'Toallas'], array_column($result['supplies'], 'name'));
+
+        $shampoo = collect($result['supplies'])->firstWhere('name', 'Shampoo');
+        $this->assertSame('Baño (papel, jabón, shampoo)', $shampoo['category']);
+        $this->assertSame('low', $shampoo['status']);
+        $this->assertSame('Quedan 3 cajas.', $shampoo['notes']);
+        $this->assertSame('27/11/2026 18:30', $shampoo['last_updated']);
+    }
+
+    public function test_check_supplies_filters_by_status_and_category(): void
+    {
+        $this->operatingDay();
+        $conversation = $this->conversation();
+        $names = fn (array $arguments): array => array_column($this->runTool($conversation, 'check_supplies', $arguments)['supplies'], 'name');
+
+        $this->assertEqualsCanonicalizing(['Cloro', 'Papel higiénico', 'Shampoo'], $names(['status' => 'low_or_out']));
+        $this->assertSame(['Shampoo'], $names(['status' => 'low']));
+        $this->assertEqualsCanonicalizing(['Cloro', 'Papel higiénico'], $names(['status' => 'out_of_stock']));
+        $this->assertSame(['Toallas'], $names(['status' => 'sufficient']));
+        $this->assertSame(['Cloro'], $names(['status' => 'low_or_out', 'category' => 'cleaning']));
+        $this->assertSame(['Toallas'], $names(['category' => 'linens']));
+
+        $empty = $this->runTool($conversation, 'check_supplies', ['category' => 'minibar']);
+
+        $this->assertTrue($empty['ok']);
+        $this->assertSame([], $empty['supplies']);
+        $this->assertSame('No hay insumos que cumplan con esa consulta.', $empty['message']);
+    }
+
+    public function test_check_supplies_through_the_assistant_lists_only_what_runs_low_or_out(): void
+    {
+        $this->operatingDay();
+
+        $result = $this->askAssistantToUse('check_supplies', ['status' => 'low_or_out']);
+
+        $this->assertSame(['Cloro', 'Papel higiénico', 'Shampoo'], array_column($result['supplies'], 'name'));
+        $this->assertSame(['out_of_stock', 'out_of_stock', 'low'], array_column($result['supplies'], 'status'));
+    }
+
+    public function test_check_supplies_rejects_unknown_values(): void
+    {
+        $conversation = $this->conversation();
+
+        $status = $this->runTool($conversation, 'check_supplies', ['status' => 'almost']);
+        $category = $this->runTool($conversation, 'check_supplies', ['category' => 'food']);
+
+        $this->assertFalse($status['ok']);
+        $this->assertStringContainsString('low_or_out', $status['error']);
+        $this->assertFalse($category['ok']);
+        $this->assertStringContainsString('minibar', $category['error']);
+    }
+
+    public function test_get_today_summary_returns_arrivals_departures_rooms_and_supply_alerts_of_the_hotels_today(): void
+    {
+        $this->operatingDay();
+        // Another day's movements and cancelled reservations do not count.
+        $guest = Guest::factory()->for($this->hotelA)->create();
+        Reservation::factory()->for($this->hotelA)->between('2026-11-29', '2026-12-01')
+            ->create(['room_id' => $this->room201->id, 'guest_id' => $guest->id, 'code' => 'RES-9001']);
+        Reservation::factory()->for($this->hotelA)->between('2026-11-28', '2026-11-29')->withStatus(ReservationStatus::Cancelled)
+            ->create(['room_id' => $this->room201->id, 'guest_id' => $guest->id, 'code' => 'RES-9002']);
+
+        $result = $this->askAssistantToUse('get_today_summary');
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('28/11/2026', $result['date']);
+        $this->assertSame(1, $result['arrivals']['count']);
+        $this->assertSame([
+            ['reservation_code' => 'RES-1002', 'guest_name' => 'Luis Pérez', 'room_name' => '102', 'status' => 'Confirmada'],
+        ], $result['arrivals']['reservations']);
+        $this->assertSame(1, $result['departures']['count']);
+        $this->assertSame([
+            ['reservation_code' => 'RES-1003', 'guest_name' => 'Ana Torres', 'room_name' => '201', 'status' => 'Finalizada'],
+        ], $result['departures']['reservations']);
+        $this->assertSame(['active' => 5, 'occupied' => 1, 'cleaning' => 1, 'maintenance' => 1], $result['rooms']);
+        $this->assertSame(['out_of_stock' => 2, 'low' => 1, 'needing_restock' => 3], $result['supplies']);
+    }
+
+    public function test_the_chat_shows_a_friendly_chip_for_each_tool_and_never_raw_data(): void
+    {
+        $this->operatingDay();
+        $this->fakeReplies([
+            $this->toolReply('get_rooms_status', [], 'call_1'),
+            $this->toolReply('check_supplies', ['status' => 'low_or_out'], 'call_2'),
+            $this->toolReply('search_guests', ['query' => 'Marta'], 'call_3'),
+            $this->textReply('Listo.'),
+        ]);
+
+        $this->actingAs($this->receptionist)->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Todo']);
+
+        $this->actingAs($this->receptionist)
+            ->get(route('app.dashboard'))
+            ->assertInertia(function (Assert $page): void {
+                $timeline = $page->toArray()['props']['ai_assistant']['active_conversation']['timeline'];
+
+                $this->assertSame(
+                    ['Consultó habitaciones', 'Revisó insumos', 'Buscó huésped'],
+                    array_column(array_filter($timeline, fn (array $item): bool => $item['type'] === 'action'), 'label'),
+                );
+                $this->assertStringNotContainsString('SECRETO', json_encode($timeline, JSON_THROW_ON_ERROR));
+            });
+    }
+
+    public function test_a_failed_lookup_shows_a_warning_chip(): void
+    {
+        $this->fakeReplies([$this->toolReply('search_guests', ['query' => 'x']), $this->textReply('Necesito más datos.')]);
+
+        $this->actingAs($this->receptionist)->post(route('app.ai-receptionist.assistant.ask'), ['message' => 'Busca']);
+
+        $this->actingAs($this->receptionist)
+            ->get(route('app.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ai_assistant.active_conversation.timeline.1.label', 'No pudo buscar al huésped')
+                ->where('ai_assistant.active_conversation.timeline.1.tone', 'warning'));
+    }
+
+    // Internal assistant: tenant isolation and channel permissions
+
+    /**
+     * @return array<string, array{string, array<string, mixed>}>
+     */
+    public static function internalReadTools(): array
+    {
+        return [
+            'get_rooms_status' => ['get_rooms_status', []],
+            'get_rooms_status occupied' => ['get_rooms_status', ['filter' => 'occupied']],
+            'search_guests by name' => ['search_guests', ['query' => 'Marta']],
+            'search_guests by last name' => ['search_guests', ['query' => 'SECRETO']],
+            'search_guests by phone' => ['search_guests', ['query' => '4000 1111']],
+            'search_guests by email' => ['search_guests', ['query' => 'secreto@hotelb.test']],
+            'check_supplies' => ['check_supplies', []],
+            'check_supplies low or out' => ['check_supplies', ['status' => 'low_or_out']],
+            'get_today_summary' => ['get_today_summary', []],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    #[DataProvider('internalReadTools')]
+    public function test_the_read_tools_never_expose_data_of_another_hotel(string $tool, array $arguments): void
+    {
+        $this->operatingDay();
+
+        $result = $this->askAssistantToUse($tool, $arguments);
+
+        $this->assertTrue($result['ok']);
+        $this->assertStringNotContainsString('SECRETO', json_encode($result, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('hotelb.test', json_encode($result, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_the_counts_of_the_tools_only_include_the_hotel_of_the_conversation(): void
+    {
+        $this->operatingDay();
+
+        $summary = $this->runTool($this->conversation(), 'get_today_summary', []);
+        $rooms = $this->runTool($this->conversation(), 'get_rooms_status', []);
+        $guests = $this->runTool($this->conversation(), 'search_guests', ['query' => 'Marta']);
+        $supplies = $this->runTool($this->conversation(), 'check_supplies', []);
+
+        // Hotel B has one checked-in stay, one arrival today, one departure today, a room in cleaning and two supplies to restock.
+        $this->assertSame(1, $summary['arrivals']['count']);
+        $this->assertSame(1, $summary['departures']['count']);
+        $this->assertSame(1, $summary['rooms']['occupied']);
+        $this->assertSame(1, $summary['rooms']['cleaning']);
+        $this->assertSame(3, $summary['supplies']['needing_restock']);
+        $this->assertSame(5, $rooms['active_rooms']);
+        $this->assertSame(1, $guests['count']);
+        $this->assertSame(4, $supplies['count']);
+    }
+
+    public function test_the_conversation_of_the_other_hotel_sees_its_own_data_only(): void
+    {
+        $this->operatingDay();
+        $conversationB = $this->conversation($this->hotelB);
+
+        $rooms = $this->runTool($conversationB, 'get_rooms_status', []);
+        $guests = $this->runTool($conversationB, 'search_guests', ['query' => 'Marta']);
+        $supplies = $this->runTool($conversationB, 'check_supplies', ['status' => 'low_or_out']);
+
+        $this->assertSame(['SECRETO-B1'], array_column($rooms['rooms'], 'room_name'));
+        $this->assertSame(['Marta SECRETO'], array_column($guests['guests'], 'name'));
+        $this->assertEqualsCanonicalizing(['Insumo SECRETO', 'Otro insumo SECRETO'], array_column($supplies['supplies'], 'name'));
+    }
+
+    public function test_the_read_tools_work_without_a_signed_in_user(): void
+    {
+        $this->operatingDay();
+        $conversation = $this->conversation();
+
+        $this->assertGuest();
+        $result = $this->runTool($conversation, 'get_rooms_status', []);
+
+        $this->assertSame(5, $result['active_rooms']);
+        $this->assertStringNotContainsString('SECRETO', json_encode($result, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('SECRETO', json_encode($this->runTool($conversation, 'search_guests', ['query' => 'Marta']), JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @return array<string, array{string, array<string, mixed>}>
+     */
+    public static function internalOnlyTools(): array
+    {
+        return [
+            'get_rooms_status' => ['get_rooms_status', []],
+            'search_guests' => ['search_guests', ['query' => 'Marta']],
+            'check_supplies' => ['check_supplies', []],
+            'get_today_summary' => ['get_today_summary', []],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    #[DataProvider('internalOnlyTools')]
+    public function test_a_guest_on_whatsapp_cannot_use_the_internal_tools(string $tool, array $arguments): void
+    {
+        $this->operatingDay();
+
+        $result = $this->runTool($this->conversation(channel: AiConversationChannel::Whatsapp), $tool, $arguments);
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame("La herramienta «{$tool}» no existe.", $result['error']);
+        $this->assertStringNotContainsString('Marta', json_encode($result, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_the_internal_assistant_has_no_handoff_to_a_person(): void
+    {
+        $conversation = $this->conversation();
+
+        $result = $this->runTool($conversation, 'handoff_to_human', ['reason' => 'Prueba']);
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame(AiConversationStatus::Active, $conversation->fresh()->status);
     }
 }

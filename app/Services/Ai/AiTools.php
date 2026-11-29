@@ -6,8 +6,10 @@ namespace App\Services\Ai;
 
 use App\Actions\Reservations\CheckRoomAvailabilityAction;
 use App\Actions\Reservations\CreateReservationAction;
+use App\Enums\AiConversationChannel;
 use App\Enums\AiConversationStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\SupplyCategory;
 use App\Models\AiConversation;
 use App\Models\Guest;
 use App\Models\Hotel;
@@ -16,11 +18,17 @@ use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * The tools the AI receptionist can call (OpenAI-compatible function calling).
+ * The tools the AI can call (OpenAI-compatible function calling).
+ *
+ * Which tools a conversation gets depends on its channel. The internal assistant of the panel (`simulator`)
+ * reads the hotel's operation (rooms, guests, supplies, today's movements) and can create pending reservations.
+ * A guest chatting by WhatsApp only gets availability, reservations and the handoff to a person: the guests,
+ * rooms and supplies of the hotel are never exposed to them, and `execute` refuses any tool the channel does not have.
  *
  * Every tool works for the hotel of the conversation: rooms and guests are always looked up and
  * created with that `hotel_id` explicitly, so it keeps working without a signed-in user (a channel
@@ -33,6 +41,14 @@ class AiTools
 
     public const CREATE_PENDING_RESERVATION = 'create_pending_reservation';
 
+    public const GET_ROOMS_STATUS = 'get_rooms_status';
+
+    public const SEARCH_GUESTS = 'search_guests';
+
+    public const CHECK_SUPPLIES = 'check_supplies';
+
+    public const GET_TODAY_SUMMARY = 'get_today_summary';
+
     public const HANDOFF_TO_HUMAN = 'handoff_to_human';
 
     private const MAX_NIGHTS = 60;
@@ -43,12 +59,52 @@ class AiTools
         private CheckRoomAvailabilityAction $availability,
         private CreateReservationAction $createReservation,
         private RoomPricingService $pricing,
+        private AiHotelOperations $operations,
     ) {}
+
+    /**
+     * The names of the tools a channel can use.
+     *
+     * @return list<string>
+     */
+    public function availableTools(AiConversationChannel $channel): array
+    {
+        return match ($channel) {
+            AiConversationChannel::Simulator => [
+                self::CHECK_AVAILABILITY,
+                self::CREATE_PENDING_RESERVATION,
+                self::GET_ROOMS_STATUS,
+                self::SEARCH_GUESTS,
+                self::CHECK_SUPPLIES,
+                self::GET_TODAY_SUMMARY,
+            ],
+            AiConversationChannel::Whatsapp => [
+                self::CHECK_AVAILABILITY,
+                self::CREATE_PENDING_RESERVATION,
+                self::HANDOFF_TO_HUMAN,
+            ],
+        };
+    }
+
+    /**
+     * The definitions the model receives for this conversation.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function definitions(AiConversation $conversation): array
+    {
+        $available = $this->availableTools($conversation->channel);
+
+        return array_values(array_filter(
+            $this->allDefinitions(),
+            fn (array $definition): bool => in_array($definition['function']['name'], $available, true),
+        ));
+    }
 
     /**
      * @return list<array<string, mixed>>
      */
-    public function definitions(): array
+    private function allDefinitions(): array
     {
         $dates = [
             'check_in_date' => ['type' => 'string', 'description' => 'Fecha de llegada en formato AAAA-MM-DD.'],
@@ -75,7 +131,7 @@ class AiTools
                 'type' => 'function',
                 'function' => [
                     'name' => self::CREATE_PENDING_RESERVATION,
-                    'description' => 'Crea una reserva pendiente de confirmación. Úsala solo cuando el cliente ya confirmó fechas, habitación, nombre completo y teléfono.',
+                    'description' => 'Crea una reserva pendiente de confirmación. Úsala solo cuando ya están confirmados las fechas, la habitación, el nombre completo y el teléfono del huésped (porque se los confirmaron o porque el usuario los dio de forma explícita).',
                     'parameters' => [
                         'type' => 'object',
                         'properties' => [
@@ -90,6 +146,67 @@ class AiTools
                         ],
                         'required' => ['room_id', 'check_in_date', 'check_out_date', 'guest_first_name', 'guest_last_name', 'guest_phone', 'adults'],
                     ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => self::GET_ROOMS_STATUS,
+                    'description' => 'Consulta el estado de hoy de las habitaciones activas del hotel: cuáles están ocupadas (con el nombre del huésped y su fecha de salida), cuáles están libres y su estado de limpieza (Limpia / Lista, En limpieza, Mantenimiento). Úsala para saber qué habitaciones hay libres u ocupadas hoy. No sirve para fechas futuras: para eso usa check_availability.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'filter' => [
+                                'type' => 'string',
+                                'enum' => AiHotelOperations::ROOM_FILTERS,
+                                'description' => 'Qué habitaciones listar: all (todas, por defecto), available_today (libres hoy), occupied (ocupadas), cleaning (en limpieza), maintenance (en mantenimiento).',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => self::SEARCH_GUESTS,
+                    'description' => 'Busca huéspedes del hotel por nombre, apellido, teléfono o correo. Devuelve hasta 10 coincidencias con sus datos de contacto, si son VIP, sus notas y sus últimas 3 reservas con el saldo pendiente en pesos mexicanos.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'query' => ['type' => 'string', 'description' => 'Nombre, apellido, teléfono o correo a buscar (mínimo 2 caracteres).'],
+                        ],
+                        'required' => ['query'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => self::CHECK_SUPPLIES,
+                    'description' => 'Consulta los insumos activos del hotel (baño, limpieza, blancos, amenidades, minibar y otros) con su estado actual, su nota y cuándo se actualizó por última vez. Úsala para saber qué insumos están por terminarse o agotados.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'status' => [
+                                'type' => 'string',
+                                'enum' => AiHotelOperations::SUPPLY_STATUS_FILTERS,
+                                'description' => 'Estado a consultar: all (todos, por defecto), low_or_out (por terminarse o agotados), sufficient (suficiente), low (por terminarse), out_of_stock (agotado).',
+                            ],
+                            'category' => [
+                                'type' => 'string',
+                                'enum' => array_column(SupplyCategory::cases(), 'value'),
+                                'description' => 'Categoría opcional: bathroom (baño), cleaning (limpieza), linens (blancos), amenities (amenidades), minibar, other (otros).',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => self::GET_TODAY_SUMMARY,
+                    'description' => 'Devuelve el resumen operativo de hoy: llegadas, salidas, habitaciones ocupadas, habitaciones en limpieza o mantenimiento e insumos agotados o por terminarse.',
+                    'parameters' => ['type' => 'object', 'properties' => new \stdClass],
                 ],
             ],
             [
@@ -123,10 +240,19 @@ class AiTools
             return $this->failure(__('ai.tool.invalid_arguments'));
         }
 
+        // A model can ask for any name: only the tools this channel was given run.
+        if (! in_array($name, $this->availableTools($conversation->channel), true)) {
+            return $this->failure(__('ai.tool.unknown_tool', ['tool' => $name]));
+        }
+
         try {
             return match ($name) {
                 self::CHECK_AVAILABILITY => $this->checkAvailability($conversation, $arguments),
                 self::CREATE_PENDING_RESERVATION => $this->createPendingReservation($conversation, $arguments),
+                self::GET_ROOMS_STATUS => $this->getRoomsStatus($conversation, $arguments),
+                self::SEARCH_GUESTS => $this->searchGuests($conversation, $arguments),
+                self::CHECK_SUPPLIES => $this->checkSupplies($conversation, $arguments),
+                self::GET_TODAY_SUMMARY => $this->operations->todaySummary($conversation->hotel),
                 self::HANDOFF_TO_HUMAN => $this->handoffToHuman($conversation),
                 default => $this->failure(__('ai.tool.unknown_tool', ['tool' => $name])),
             };
@@ -239,14 +365,17 @@ class AiTools
                 'children' => $children,
                 'source' => $conversation->channel->reservationSource(),
                 'status' => ReservationStatus::Pending,
-                'notes' => trim(__('ai.reservation_note', ['channel' => $conversation->channel->label()])."\n".trim((string) ($data['notes'] ?? ''))),
+                'notes' => trim($this->reservationNote($conversation)."\n".trim((string) ($data['notes'] ?? ''))),
             ]);
         });
 
-        $conversation->forceFill([
-            'guest_name' => $reservation->guest->full_name,
-            'guest_phone' => $reservation->guest->phone,
-        ])->save();
+        // The guest on the other side of a WhatsApp chat is the one who booked; in the team's assistant they are not.
+        if ($conversation->channel === AiConversationChannel::Whatsapp) {
+            $conversation->forceFill([
+                'guest_name' => $reservation->guest->full_name,
+                'guest_phone' => $reservation->guest->phone,
+            ])->save();
+        }
 
         $total = (float) $reservation->total_amount;
         $balance = $total - (float) $reservation->paid_amount;
@@ -270,6 +399,55 @@ class AiTools
             'balance_formatted' => $this->money($hotel, $balance),
             'message' => __('ai.tool.reservation_pending'),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function getRoomsStatus(AiConversation $conversation, array $arguments): array
+    {
+        $data = $this->validate($arguments, [
+            'filter' => ['nullable', 'string', Rule::in(AiHotelOperations::ROOM_FILTERS)],
+        ], ['filter.in' => __('ai.tool.invalid_option', ['attribute' => 'filter', 'values' => implode(', ', AiHotelOperations::ROOM_FILTERS)])]);
+
+        return $this->operations->roomsStatus($conversation->hotel, $data['filter'] ?? 'all');
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function searchGuests(AiConversation $conversation, array $arguments): array
+    {
+        if (is_string($arguments['query'] ?? null)) {
+            $arguments['query'] = trim($arguments['query']);
+        }
+
+        $data = $this->validate($arguments, [
+            'query' => ['required', 'string', 'min:2', 'max:100'],
+        ], ['query.min' => __('ai.tool.query_too_short')]);
+
+        return $this->operations->searchGuests($conversation->hotel, $data['query']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function checkSupplies(AiConversation $conversation, array $arguments): array
+    {
+        $categories = array_column(SupplyCategory::cases(), 'value');
+
+        $data = $this->validate($arguments, [
+            'status' => ['nullable', 'string', Rule::in(AiHotelOperations::SUPPLY_STATUS_FILTERS)],
+            'category' => ['nullable', 'string', Rule::in($categories)],
+        ], [
+            'status.in' => __('ai.tool.invalid_option', ['attribute' => 'status', 'values' => implode(', ', AiHotelOperations::SUPPLY_STATUS_FILTERS)]),
+            'category.in' => __('ai.tool.invalid_option', ['attribute' => 'category', 'values' => implode(', ', $categories)]),
+        ]);
+
+        return $this->operations->supplies($conversation->hotel, $data['status'] ?? 'all', $data['category'] ?? null);
     }
 
     /**
@@ -309,6 +487,13 @@ class AiTools
         return $guest;
     }
 
+    private function reservationNote(AiConversation $conversation): string
+    {
+        return $conversation->channel === AiConversationChannel::Whatsapp
+            ? __('ai.reservation_note', ['channel' => $conversation->channel->label()])
+            : __('ai.reservation_note_assistant');
+    }
+
     private function normalizePhone(string $phone): string
     {
         return str_replace([' ', '-', '.', '(', ')'], '', $phone);
@@ -327,14 +512,15 @@ class AiTools
 
     /**
      * @param  array<string, mixed>  $arguments
-     * @param  array<string, array<int, string>>  $rules
+     * @param  array<string, array<int, mixed>>  $rules
+     * @param  array<string, string>  $messages  Messages for specific `attribute.rule` pairs.
      * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    private function validate(array $arguments, array $rules): array
+    private function validate(array $arguments, array $rules, array $messages = []): array
     {
-        return Validator::make($arguments, $rules, $this->messages(), $this->attributes())->validate();
+        return Validator::make($arguments, $rules, [...$this->messages(), ...$messages], $this->attributes())->validate();
     }
 
     /**
@@ -381,6 +567,10 @@ class AiTools
         return [
             ...__('ai.tool.dates'),
             'guests_count' => 'guests_count',
+            'filter' => 'filter',
+            'status' => 'status',
+            'category' => 'category',
+            'query' => 'query',
         ];
     }
 

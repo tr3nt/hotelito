@@ -24,7 +24,7 @@ class AiConversationFactory extends Factory
             'hotel_id' => Hotel::factory(),
             'channel' => AiConversationChannel::Simulator,
             'external_id' => null,
-            'guest_name' => 'Huésped de prueba',
+            'guest_name' => null,
             'guest_phone' => null,
             'status' => AiConversationStatus::Active,
             'last_message_at' => now(),
