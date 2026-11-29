@@ -61,6 +61,8 @@ class AiTools
 
     public const SEND_REPORT_EMAIL = 'send_report_email';
 
+    public const GET_PORTAL_HELP = 'get_portal_help';
+
     private const MAX_NIGHTS = 60;
 
     private const MAX_OPTIONS = 20;
@@ -72,6 +74,7 @@ class AiTools
         private AiHotelOperations $operations,
         private AiNavigation $navigation,
         private AiHotelReports $reports,
+        private PortalGuideService $guide,
     ) {}
 
     /**
@@ -91,6 +94,7 @@ class AiTools
                 self::GET_TODAY_SUMMARY,
                 self::NAVIGATE_TO_SECTION,
                 self::SEND_REPORT_EMAIL,
+                self::GET_PORTAL_HELP,
             ],
             AiConversationChannel::Whatsapp => [
                 self::CHECK_AVAILABILITY,
@@ -263,6 +267,24 @@ class AiTools
             [
                 'type' => 'function',
                 'function' => [
+                    'name' => self::GET_PORTAL_HELP,
+                    'description' => 'Devuelve la guía paso a paso de un módulo del portal de Hotelito, con los botones, pestañas y campos reales y los roles que pueden hacer cada acción. Úsala SIEMPRE que te pregunten cómo hacer algo en el portal (registrar un gasto, agregar una temporada, marcar una habitación limpia, etc.) y explica los pasos con base en lo que devuelve.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'topic' => [
+                                'type' => 'string',
+                                'enum' => $this->guide->availableTopics(),
+                                'description' => 'Módulo de la guía: reservations (reservas, calendario, check-in/out, cargos, cuenta, cancelar), rooms (habitaciones y tipos), seasonal_rates (temporadas), guests (huéspedes), payments (cobros, devoluciones, corte de caja), expenses_and_balance (gastos y balance), staff (personal, sueldos, propinas), housekeeping_and_supplies (limpieza, fallas, insumos, frigobar), team_and_roles (equipo y roles), settings (configuración e instrucciones de la IA).',
+                            ],
+                        ],
+                        'required' => ['topic'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
                     'name' => self::HANDOFF_TO_HUMAN,
                     'description' => 'Transfiere la conversación a una persona de recepción cuando el cliente lo pide o el tema está fuera de tu alcance.',
                     'parameters' => [
@@ -308,6 +330,7 @@ class AiTools
                 self::HANDOFF_TO_HUMAN => $this->handoffToHuman($conversation),
                 self::NAVIGATE_TO_SECTION => $this->navigateToSection($conversation, $arguments, $context),
                 self::SEND_REPORT_EMAIL => $this->sendReportEmail($conversation, $arguments, $context),
+                self::GET_PORTAL_HELP => $this->getPortalHelp($arguments),
                 default => $this->failure(__('ai.tool.unknown_tool', ['tool' => $name])),
             };
         } catch (ValidationException $exception) {
@@ -502,6 +525,36 @@ class AiTools
         ]);
 
         return $this->operations->supplies($conversation->hotel, $data['status'] ?? 'all', $data['category'] ?? null);
+    }
+
+    /**
+     * The step-by-step guide of one module of the portal, read from the portal guide file.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function getPortalHelp(array $arguments): array
+    {
+        $data = $this->validate($arguments, ['topic' => ['required', 'string']]);
+        $topic = trim($data['topic']);
+
+        // Not one of the topics: the model gets the index of the guide to choose again.
+        if (! in_array($topic, $this->guide->availableTopics(), true)) {
+            return [...$this->failure(__('ai.tool.unknown_topic', ['topic' => $topic])), 'index' => $this->guide->getSection($topic)];
+        }
+
+        $guide = $this->guide->getSection($topic);
+
+        if ($guide === null) {
+            return $this->failure(__('ai.tool.portal_guide_unavailable'));
+        }
+
+        return [
+            'ok' => true,
+            'topic' => $topic,
+            'guide' => $guide,
+            'message' => __('ai.tool.portal_help_hint'),
+        ];
     }
 
     /**
@@ -737,6 +790,7 @@ class AiTools
             'section' => 'section',
             'recipient_email' => 'recipient_email',
             'report_type' => 'report_type',
+            'topic' => 'topic',
         ];
     }
 

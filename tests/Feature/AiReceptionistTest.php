@@ -24,9 +24,11 @@ use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Supply;
 use App\Models\User;
+use App\Services\Ai\AiNavigation;
 use App\Services\Ai\AiReceptionistService;
 use App\Services\Ai\AiToolContext;
 use App\Services\Ai\AiTools;
+use App\Services\Ai\PortalGuideService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -252,7 +254,7 @@ class AiReceptionistTest extends TestCase
             $this->assertSame('system', $system['role']);
             $this->assertSame('user', $data['messages'][1]['role']);
             $this->assertSame(
-                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'navigate_to_section', 'send_report_email'],
+                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'navigate_to_section', 'send_report_email', 'get_portal_help'],
                 array_column(array_column($data['tools'], 'function'), 'name'),
             );
 
@@ -1648,6 +1650,7 @@ class AiReceptionistTest extends TestCase
             'get_today_summary' => ['get_today_summary', []],
             'navigate_to_section' => ['navigate_to_section', ['section' => 'dashboard']],
             'send_report_email' => ['send_report_email', ['recipient_email' => 'marta@example.com', 'report_type' => 'low_supplies']],
+            'get_portal_help' => ['get_portal_help', ['topic' => 'reservations']],
         ];
     }
 
@@ -2150,6 +2153,205 @@ class AiReceptionistTest extends TestCase
             $this->assertSame(
                 ['low_supplies', 'today_summary', 'rooms_status', 'monthly_balance'],
                 $tools['send_report_email']['function']['parameters']['properties']['report_type']['enum'],
+            );
+
+            return true;
+        });
+    }
+
+    // Internal assistant: the portal guide
+
+    /**
+     * @return list<string>
+     */
+    private function guideTopics(): array
+    {
+        return [
+            'reservations', 'rooms', 'seasonal_rates', 'guests', 'payments', 'expenses_and_balance',
+            'staff', 'housekeeping_and_supplies', 'team_and_roles', 'settings',
+        ];
+    }
+
+    public function test_the_portal_guide_service_loads_every_topic_of_the_guide_file(): void
+    {
+        $guide = app(PortalGuideService::class);
+
+        $this->assertSame($this->guideTopics(), $guide->availableTopics());
+
+        foreach ($this->guideTopics() as $topic) {
+            $section = $guide->getSection($topic);
+
+            $this->assertNotNull($section, $topic);
+            $this->assertStringNotContainsString("## {$topic}", $section);
+            $this->assertStringContainsString('Roles:', $section, $topic);
+            $this->assertStringContainsString("\n1. ", $section, $topic);
+            $this->assertStringNotContainsString("\n## ", $section, $topic);
+        }
+    }
+
+    /**
+     * @return array<string, array{string, list<string>}>
+     */
+    public static function guideContents(): array
+    {
+        return [
+            'reservations' => ['reservations', ['Nueva reserva', 'Hacer check-in', 'Hacer check-out', 'Agregar cargo', 'Ver cuenta / Imprimir', 'Enviar confirmación por WhatsApp', 'Sí, cancelar']],
+            'rooms' => ['rooms', ['Nueva habitación', 'Estado de limpieza', 'Fuera de servicio', 'Tipos de habitación']],
+            'seasonal_rates' => ['seasonal_rates', ['Nueva temporada', 'Porcentaje sobre tarifa base', 'Precio fijo por noche (MXN)', 'Todo el hotel']],
+            'guests' => ['guests', ['Nuevo huésped', 'Huésped VIP', 'Solo VIP', 'WhatsApp']],
+            'payments' => ['payments', ['Registrar pago / devolución', 'Devolución', 'Neto en caja', 'Cobros de reservas']],
+            'expenses_and_balance' => ['expenses_and_balance', ['Registrar gasto', 'Gastos operativos', 'Utilidad estimada', 'Balance']],
+            'staff' => ['staff', ['Nuevo empleado', 'Registrar pago', 'Propina', 'Adelanto']],
+            'housekeeping_and_supplies' => ['housekeeping_and_supplies', ['Marcar como limpia', 'Reportar falla', 'Por terminarse', 'Enviar lista de compras por WhatsApp', 'Frigobar']],
+            'team_and_roles' => ['team_and_roles', ['Agregar miembro', 'Dueño', 'Encargado', 'Recepcionista', 'Limpieza / Camarista', 'Desactivar']],
+            'settings' => ['settings', ['Hora de check-in', 'Zona horaria', 'Política de cancelación', 'Instrucciones para la IA']],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $expected
+     */
+    #[DataProvider('guideContents')]
+    public function test_each_guide_topic_names_the_real_buttons_and_fields_of_the_screen(string $topic, array $expected): void
+    {
+        $section = app(PortalGuideService::class)->getSection($topic);
+
+        foreach ($expected as $text) {
+            $this->assertStringContainsString($text, $section, "{$topic} should mention «{$text}»");
+        }
+    }
+
+    public function test_the_guide_only_offers_sections_the_assistant_can_open(): void
+    {
+        $guide = (string) file_get_contents(resource_path('ai/portal-guide.md'));
+        $sections = app(AiNavigation::class);
+
+        preg_match_all('/para abrir con `navigate_to_section`: (.+)$/m', $guide, $lines);
+        $this->assertCount(count($this->guideTopics()), $lines[1]);
+
+        foreach ($lines[1] as $line) {
+            preg_match_all('/`([a-z_]+)`/', $line, $keys);
+            $this->assertNotEmpty($keys[1]);
+
+            foreach ($keys[1] as $key) {
+                $this->assertTrue($sections->exists($key), "«{$key}» is not a section of the allowlist");
+            }
+        }
+    }
+
+    public function test_an_unknown_topic_returns_the_index_of_the_guide(): void
+    {
+        $index = app(PortalGuideService::class)->getSection('no_existe');
+
+        $this->assertStringStartsWith('Temas disponibles de la guía del portal:', $index);
+
+        foreach ($this->guideTopics() as $topic) {
+            $this->assertStringContainsString("- {$topic}: ", $index);
+        }
+
+        $this->assertStringContainsString('- seasonal_rates: Cambiar el precio en puentes', $index);
+    }
+
+    public function test_the_guide_is_read_once_per_request_and_a_missing_file_is_harmless(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'guide');
+        file_put_contents($path, "# Guía\n\r\n## uno\r\nResumen uno.\r\n\r\n1. Paso.\r\n\r\n## dos\r\nResumen dos.\r\n");
+
+        $guide = new PortalGuideService($path);
+        $this->assertSame(['uno', 'dos'], $guide->availableTopics());
+        $this->assertSame("Resumen uno.\n\n1. Paso.", $guide->getSection('uno'));
+
+        // The file is gone but the sections are already in memory.
+        unlink($path);
+        $this->assertSame('Resumen dos.', $guide->getSection('dos'));
+
+        $missing = new PortalGuideService($path);
+        $this->assertSame([], $missing->availableTopics());
+        $this->assertNull($missing->getSection('uno'));
+
+        // The container hands the same instance during one request.
+        $this->assertSame(app(PortalGuideService::class), app(PortalGuideService::class));
+    }
+
+    public function test_get_portal_help_hands_the_real_section_of_the_guide_to_the_model_and_stores_the_final_answer(): void
+    {
+        $this->fakeReplies([
+            $this->toolReply('get_portal_help', ['topic' => 'seasonal_rates']),
+            $this->textReply('1. Ve a Habitaciones, pestaña Temporadas. 2. Pulsa Nueva temporada.'),
+        ]);
+        $conversation = $this->conversation();
+
+        $reply = app(AiReceptionistService::class)->reply($conversation, '¿Cómo agrego una temporada?', user: $this->owner);
+
+        $this->assertSame('1. Ve a Habitaciones, pestaña Temporadas. 2. Pulsa Nueva temporada.', $reply->message->content);
+        $this->assertSame([], $reply->clientActions);
+
+        // The second request to the model carries the tool result with the text of the .md section.
+        $section = app(PortalGuideService::class)->getSection('seasonal_rates');
+        $requests = Http::recorded();
+        $this->assertCount(2, $requests);
+        $tool = collect($requests[1][0]->data()['messages'])->firstWhere('role', 'tool');
+        $this->assertSame('get_portal_help', $tool['name']);
+        $result = json_decode($tool['content'], true);
+        $this->assertTrue($result['ok']);
+        $this->assertSame('seasonal_rates', $result['topic']);
+        $this->assertSame($section, $result['guide']);
+        $this->assertStringContainsString('Porcentaje sobre tarifa base', $result['guide']);
+
+        $this->assertSame(
+            ['user', 'assistant', 'tool', 'assistant'],
+            $conversation->messages()->orderBy('id')->get()->map(fn (AiMessage $message): string => $message->role->value)->all(),
+        );
+    }
+
+    public function test_the_chat_shows_a_chip_when_the_assistant_consults_the_guide(): void
+    {
+        $this->fakeReplies([
+            $this->toolReply('get_portal_help', ['topic' => 'expenses_and_balance']),
+            $this->textReply('1. Menú Caja / Finanzas. 2. Gastos operativos. 3. Registrar gasto.'),
+        ]);
+
+        $response = $this->actingAs($this->manager)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '¿Cómo registro un gasto?'])
+            ->assertOk()
+            ->assertJsonPath('conversation.timeline.1.type', 'action')
+            ->assertJsonPath('conversation.timeline.1.label', 'Consultó la guía del portal')
+            ->assertJsonPath('conversation.timeline.1.tone', 'success')
+            ->assertJsonPath('conversation.timeline.2.content', '1. Menú Caja / Finanzas. 2. Gastos operativos. 3. Registrar gasto.');
+
+        // The chat shows the chip, never the text of the guide.
+        $this->assertStringNotContainsString('Utilidad estimada', $response->getContent());
+    }
+
+    public function test_get_portal_help_with_an_unknown_topic_gives_the_index_instead_of_inventing_steps(): void
+    {
+        $result = $this->runToolAs($this->owner, $this->conversation(), 'get_portal_help', ['topic' => 'facturacion']);
+
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString('facturacion', $result['error']);
+        $this->assertStringContainsString('- reservations: ', $result['index']);
+        $this->assertArrayNotHasKey('guide', $result);
+
+        $this->assertFalse($this->runToolAs($this->owner, $this->conversation(), 'get_portal_help', [])['ok']);
+    }
+
+    public function test_the_prompt_and_tools_tell_the_model_to_use_the_guide(): void
+    {
+        $this->fakeReplies([$this->textReply('Hola')]);
+        $this->sendMessage($this->receptionist, $this->conversation(), 'Hola');
+
+        Http::assertSent(function (Request $request): bool {
+            $data = $request->data();
+            $system = $data['messages'][0]['content'];
+            $tools = collect($data['tools'])->keyBy('function.name');
+
+            $this->assertStringContainsString('get_portal_help', $system);
+            $this->assertStringContainsString('SIEMPRE get_portal_help', $system);
+            $this->assertStringContainsString('que no tiene ese permiso', $system);
+            $this->assertStringContainsString('ofrece abrir la sección con navigate_to_section', $system);
+            $this->assertSame(
+                $this->guideTopics(),
+                $tools['get_portal_help']['function']['parameters']['properties']['topic']['enum'],
             );
 
             return true;

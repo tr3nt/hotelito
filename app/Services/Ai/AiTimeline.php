@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Turns the stored OpenAI-style messages into what the chat shows: guest and assistant bubbles,
- * plus a short chip for each real action the assistant performed (a lookup, a reservation, opening a section or emailing a report). Raw tool JSON is never exposed.
+ * plus a short chip for each real action the assistant performed (a lookup, a reservation, opening a section, emailing a report or reading the portal guide). Raw tool JSON is never exposed.
  */
 class AiTimeline
 {
@@ -87,6 +87,9 @@ class AiTimeline
             AiTools::NAVIGATE_TO_SECTION => $ok
                 ? [__('ai.timeline.navigated', ['section' => $result['label'] ?? '']), 'success', 'mdi-check-circle-outline']
                 : [__('ai.timeline.navigation_error'), 'warning', 'mdi-alert-outline'],
+            AiTools::GET_PORTAL_HELP => $ok
+                ? [__('ai.timeline.portal_help'), 'success', 'mdi-check-circle-outline']
+                : [__('ai.timeline.portal_help_error'), 'warning', 'mdi-alert-outline'],
             AiTools::SEND_REPORT_EMAIL => $ok
                 ? [__('ai.timeline.report_sent'), 'success', 'mdi-check-circle-outline']
                 : [__('ai.timeline.report_error'), 'warning', 'mdi-alert-outline'],
