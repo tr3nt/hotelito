@@ -1002,4 +1002,38 @@ class ReservationManagementTest extends TestCase
             ReservationSource::options(),
         );
     }
+
+    // Room readiness shown with the reservation
+
+    public function test_each_reservation_tells_the_physical_state_of_its_room(): void
+    {
+        $room = Room::factory()->for($this->hotelA)->create(['name' => '301', 'status' => RoomStatus::Maintenance, 'notes' => 'La regadera gotea.']);
+        $this->reservationFor('2026-12-01', '2026-12-03', attributes: ['room_id' => $room->id]);
+
+        $this->actingAs($this->ownerA)
+            ->get(route('app.reservations.index', ['view' => 'list']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('reservations.0.room.status', 'maintenance')
+                ->where('reservations.0.room.status_label', 'Mantenimiento')
+                ->where('reservations.0.room.status_color', 'error')
+                ->where('reservations.0.room.status_icon', 'mdi-wrench-outline')
+                ->where('reservations.0.room.notes', 'La regadera gotea.'));
+    }
+
+    public function test_the_room_state_is_current_once_the_room_is_ready_again(): void
+    {
+        $room = Room::factory()->for($this->hotelA)->create(['name' => '302', 'status' => RoomStatus::Cleaning]);
+        $this->reservationFor('2026-12-01', '2026-12-03', attributes: ['room_id' => $room->id]);
+
+        $this->actingAs($this->ownerA)
+            ->get(route('app.reservations.index', ['view' => 'list']))
+            ->assertInertia(fn (Assert $page) => $page->where('reservations.0.room.status', 'cleaning'));
+
+        $room->update(['status' => RoomStatus::Available]);
+
+        $this->get(route('app.reservations.index', ['view' => 'list']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('reservations.0.room.status', 'available')
+                ->where('reservations.0.room.status_label', 'Limpia / Lista'));
+    }
 }

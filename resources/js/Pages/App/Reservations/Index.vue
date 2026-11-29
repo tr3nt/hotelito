@@ -12,6 +12,7 @@ import ReservationFormDialog from '../../../Components/ReservationFormDialog.vue
 import ReservationStatementDialog from '../../../Components/ReservationStatementDialog.vue';
 import { addDays, formatDay } from '../../../utils/dates';
 import { formatMoney } from '../../../utils/format';
+import { roomReadiness } from '../../../utils/roomReadiness';
 import { usePermissions } from '../../../utils/permissions';
 
 defineOptions({ layout: AppLayout });
@@ -148,6 +149,9 @@ const detailReservation = computed(
 function openDetail(reservation) {
     detailId.value = reservation.id;
     detailOpen.value = true;
+
+    // The room may have been cleaned or sent to maintenance since this page loaded: refresh what the notice depends on.
+    router.reload({ only: ['calendarReservations', 'reservations'], preserveScroll: true, preserveState: true });
 }
 
 // Status changes always go through a confirmation.
@@ -164,7 +168,11 @@ const transitionCopy = {
     },
     checked_in: {
         title: '¿Hacer el check-in?',
-        message: (r) => `Registraremos la llegada de ${r.guest?.full_name} a la habitación ${r.room?.name}.`,
+                message: (r) => {
+            const readiness = roomReadiness(r, props.today);
+            const warning = readiness ? ` Ojo: ${readiness.title.charAt(0).toLowerCase()}${readiness.title.slice(1)}.` : '';
+            return `Registraremos la llegada de ${r.guest?.full_name} a la habitación ${r.room?.name}.${warning}`;
+        },
         confirmText: 'Hacer check-in',
         color: 'success',
     },
@@ -452,8 +460,18 @@ const quickActions = {
 
                         <template #item.room="{ item }">
                             <div>
-                                <strong>{{ item.room?.name }}</strong>
+                                                                <strong>{{ item.room?.name }}</strong>
                                 <div class="text-body-medium text-medium-emphasis">{{ item.room?.room_type_name }}</div>
+                                <v-chip
+                                    v-if="roomReadiness(item, today)"
+                                    :color="roomReadiness(item, today).status === 'cleaning' ? 'warning' : 'error'"
+                                    variant="flat"
+                                    size="x-small"
+                                    :prepend-icon="roomReadiness(item, today).icon"
+                                    class="mt-1 font-weight-bold"
+                                >
+                                    {{ roomReadiness(item, today).label }}
+                                </v-chip>
                             </div>
                         </template>
 
@@ -539,8 +557,9 @@ const quickActions = {
             :today="today"
         />
         <ReservationDetailDialog
-            v-model="detailOpen"
+                        v-model="detailOpen"
             :reservation="detailReservation"
+            :today="today"
             @edit="openEdit"
             @transition="askTransition"
                         @register-payment="openPaymentForm"

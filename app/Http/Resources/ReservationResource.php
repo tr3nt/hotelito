@@ -57,6 +57,12 @@ class ReservationResource extends JsonResource
                 'id' => $this->room->id,
                 'name' => $this->room->name,
                 'floor' => $this->room->floor,
+                // Physical state of the room, so the front desk knows whether it is ready for the guest.
+                'status' => $this->room->status->value,
+                'status_label' => $this->room->status->label(),
+                'status_color' => $this->room->status->color(),
+                'status_icon' => $this->room->status->icon(),
+                'notes' => $this->room->notes,
                 'room_type_name' => $this->room->relationLoaded('roomType') ? $this->room->roomType?->name : null,
             ]),
         ];

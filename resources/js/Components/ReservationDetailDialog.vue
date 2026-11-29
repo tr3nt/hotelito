@@ -6,10 +6,13 @@ import { formatDay } from '../utils/dates';
 import { formatDateTime, formatMoney, formatNightlyRate, whatsappUrl } from '../utils/format';
 import { usePermissions } from '../utils/permissions';
 import { confirmationMessage } from '../utils/reservationMessages';
+import { roomReadiness } from '../utils/roomReadiness';
 
 const props = defineProps({
     modelValue: { type: Boolean, required: true },
-    reservation: { type: Object, default: null },
+        reservation: { type: Object, default: null },
+    // Today's date in the hotel, to tell an arrival of today from a future one.
+    today: { type: String, required: true },
 });
 
 const emit = defineEmits(['update:modelValue', 'edit', 'transition', 'register-payment', 'delete-payment', 'add-charge', 'delete-charge', 'show-statement']);
@@ -29,6 +32,8 @@ const availableActions = computed(() =>
     (props.reservation?.allowed_transitions ?? []).map((status) => ({ status, ...actions[status] })),
 );
 
+// The guest has not arrived and the room is still being cleaned, repaired or out of service.
+const readiness = computed(() => roomReadiness(props.reservation, props.today));
 const whatsapp = computed(() => whatsappUrl(props.reservation?.guest?.phone));
 
 // A confirmation only makes sense while the reservation is alive, and needs a valid phone number.
@@ -62,6 +67,18 @@ const confirmationUrl = computed(() => {
             </v-card-item>
 
             <v-card-text class="px-6">
+                                <v-alert
+                    v-if="readiness"
+                    :type="readiness.type"
+                    variant="tonal"
+                    :icon="readiness.icon"
+                    :title="readiness.title"
+                    class="mb-4"
+                >
+                    {{ readiness.text }}
+                    <div v-if="readiness.reportedIssue" class="mt-1"><strong>Falla reportada:</strong> {{ readiness.reportedIssue }}</div>
+                    <div v-if="readiness.later" class="mt-1">{{ readiness.later }}</div>
+                </v-alert>
                 <v-list lines="two" class="pa-0" bg-color="transparent">
                     <v-list-item prepend-icon="mdi-account-outline" title="Huésped">
                         <template #subtitle>
