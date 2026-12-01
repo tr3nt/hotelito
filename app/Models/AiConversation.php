@@ -58,6 +58,31 @@ class AiConversation extends Model
     }
 
     /**
+     * The prefix of `external_id` of a Telegram chat with a member of the team.
+     */
+    public const TELEGRAM_STAFF_PREFIX = 'staff:';
+
+    /**
+     * The prefix of `external_id` of a Telegram chat with a guest.
+     */
+    public const TELEGRAM_GUEST_PREFIX = 'guest:';
+
+    /**
+     * Whether the AI talks to the hotel's team (the internal assistant) instead of a guest.
+     *
+     * The panel is always the team. WhatsApp is always a guest. A Telegram chat is one or the other: the job that
+     * receives it sets `external_id` from who the chat belongs to (a linked, active user or not), never from the message.
+     */
+    public function isInternal(): bool
+    {
+        return match ($this->channel) {
+            AiConversationChannel::Simulator => true,
+            AiConversationChannel::Whatsapp => false,
+            AiConversationChannel::Telegram => str_starts_with((string) $this->external_id, self::TELEGRAM_STAFF_PREFIX),
+        };
+    }
+
+    /**
      * The internal assistant's conversations that still accept messages, the most recent first.
      * WhatsApp chats are real guests' and are never part of the assistant.
      *

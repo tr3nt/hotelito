@@ -101,6 +101,16 @@ function confirmToggle() {
                         <v-chip v-if="item.is_current" color="secondary" variant="tonal" size="small" class="font-weight-bold">
                             Tú
                         </v-chip>
+                        <v-chip
+                            v-if="item.telegram_chat_id"
+                            color="info"
+                            variant="outlined"
+                            size="small"
+                            prepend-icon="mdi-send-circle-outline"
+                            class="font-weight-bold"
+                        >
+                            Telegram
+                        </v-chip>
                     </div>
                 </template>
 

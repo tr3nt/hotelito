@@ -25,6 +25,7 @@ use App\Http\Controllers\App\TeamController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use App\Http\Middleware\EnsureUserHasActiveHotel;
 use App\Http\Middleware\EnsureUserIsSuperadmin;
@@ -59,6 +60,8 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
 // itself with the verify token and with the HMAC signature of every notification.
 Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp.verify');
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])->name('webhooks.whatsapp.receive');
+// Telegram: one bot per hotel. Telegram sends the hotel's secret in a header, which the controller checks.
+Route::post('/webhooks/telegram/{hotel}', [TelegramWebhookController::class, 'receive'])->whereNumber('hotel')->name('webhooks.telegram.receive');
 
 // User is not tenant-scoped (the auth guard loads it itself), so team members are scoped here:
 // `{member}` only resolves to users of the authenticated user's own hotel, anything else is a 404.
@@ -165,6 +168,12 @@ Route::prefix('app')
                 Route::put('/whatsapp', [AiReceptionistController::class, 'updateWhatsApp'])
                     ->middleware('can:manage_settings')
                     ->name('whatsapp.update');
+                Route::put('/telegram', [AiReceptionistController::class, 'updateTelegram'])
+                    ->middleware('can:manage_settings')
+                    ->name('telegram.update');
+                Route::post('/telegram/sync-webhook', [AiReceptionistController::class, 'syncTelegramWebhook'])
+                    ->middleware('can:manage_settings')
+                    ->name('telegram.sync-webhook');
                 Route::put('/instructions', [AiReceptionistController::class, 'updateInstructions'])
                     ->middleware('can:manage_settings')
                     ->name('instructions.update');

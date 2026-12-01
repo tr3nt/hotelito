@@ -28,6 +28,7 @@ class TeamMemberResource extends JsonResource
             'role_label' => $this->role->label(),
             'role_color' => $this->role->color(),
             'is_active' => $this->is_active,
+            'telegram_chat_id' => $this->telegram_chat_id,
             'is_current' => $this->is($request->user()),
         ];
     }

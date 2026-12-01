@@ -15,6 +15,7 @@ const props = defineProps({
     aiInstructions: { type: String, default: null },
     isConfigured: { type: Boolean, required: true },
     whatsapp: { type: Object, default: null },
+    telegram: { type: Object, default: null },
 });
 
 const page = usePage();
@@ -108,12 +109,36 @@ function resumeConversation() {
     });
 }
 
+// Who writes in a chat: the user of the panel, a member of the team on Telegram, or a guest.
 function senderLabel(conversation) {
-    return conversation.is_test ? 'Tú' : 'Huésped';
+    if (conversation.is_test) {
+        return 'Tú';
+    }
+
+    return conversation.is_internal ? (conversation.guest_name ?? 'Equipo') : 'Huésped';
 }
 
+// The AI talks to the team as the assistant and to guests as the receptionist.
 function assistantLabel(conversation) {
-    return conversation.is_whatsapp ? 'Recepcionista IA' : 'Asistente IA';
+    return conversation.is_internal ? 'Asistente IA' : 'Recepcionista IA';
+}
+
+// Icon, color and name of the channel a conversation came through.
+function channelOf(conversation) {
+    if (conversation.is_whatsapp) {
+        return { icon: 'mdi-whatsapp', color: 'success', label: 'WhatsApp' };
+    }
+
+    if (conversation.is_telegram) {
+        return { icon: 'mdi-send-circle-outline', color: 'info', label: 'Telegram' };
+    }
+
+    return { icon: 'mdi-robot-outline', color: 'secondary', label: 'Asistente' };
+}
+
+// Chats of other people (guests or the team on WhatsApp or Telegram) are read here, never written.
+function isExternalChat(conversation) {
+    return conversation.is_whatsapp || conversation.is_telegram;
 }
 
 function send() {
@@ -183,6 +208,46 @@ async function copyWebhookUrl() {
     }
 }
 
+// Telegram bot connection (owner only)
+const telegramForm = useForm({
+    telegram_enabled: props.telegram?.enabled ?? false,
+    telegram_bot_token: '',
+});
+const telegramOpen = ref(undefined);
+const showTelegramToken = ref(false);
+const syncingTelegram = ref(false);
+
+function saveTelegram() {
+    telegramForm.put('/app/ai-receptionist/telegram', {
+        preserveScroll: true,
+        onSuccess: () => {
+            telegramForm.reset('telegram_bot_token');
+            showTelegramToken.value = false;
+        },
+    });
+}
+
+function syncTelegramWebhook() {
+    router.post('/app/ai-receptionist/telegram/sync-webhook', {}, {
+        preserveScroll: true,
+        onStart: () => {
+            syncingTelegram.value = true;
+        },
+        onFinish: () => {
+            syncingTelegram.value = false;
+        },
+    });
+}
+
+async function copyTelegramWebhookUrl() {
+    try {
+        await navigator.clipboard.writeText(props.telegram.webhook_url);
+        notifications.success('Copiamos la dirección del webhook.');
+    } catch {
+        notifications.error('No pudimos copiar la dirección. Selecciónala y cópiala a mano.');
+    }
+}
+
 // Instructions the owner gives to the AI
 const instructionsForm = useForm({ ai_instructions: props.aiInstructions ?? '' });
 const instructionsOpen = ref(props.aiInstructions ? 0 : undefined);
@@ -200,7 +265,7 @@ function saveInstructions() {
             <h1 class="text-headline-large font-weight-bold">Asistente IA</h1>
             <p class="text-title-medium font-weight-regular text-medium-emphasis">
                 Pregúntale por habitaciones, huéspedes, insumos y llegadas del día, o pídele crear una reserva. Las reservas que cree quedan pendientes para que las confirmes.
-                También atiende a tus huéspedes por WhatsApp.
+                También atiende a tus huéspedes por WhatsApp y Telegram, y a tu equipo por Telegram.
             </p>
         </div>
 
@@ -249,8 +314,8 @@ function saveInstructions() {
                             @click="openConversation(conversation)"
                         >
                             <template #prepend>
-                                <v-avatar :color="conversation.is_whatsapp ? 'success' : 'secondary'" size="40">
-                                    <v-icon :icon="conversation.is_whatsapp ? 'mdi-whatsapp' : 'mdi-chat-outline'" color="white" />
+                                <v-avatar :color="channelOf(conversation).color" size="40">
+                                    <v-icon :icon="channelOf(conversation).icon" color="white" />
                                 </v-avatar>
                             </template>
                             <v-list-item-title class="text-wrap font-weight-bold">{{ conversationTitle(conversation) }}</v-list-item-title>
@@ -260,13 +325,21 @@ function saveInstructions() {
                                     {{ conversation.status_label }}
                                 </v-chip>
                                 <v-chip
-                                    :color="conversation.is_whatsapp ? 'success' : undefined"
+                                    :color="isExternalChat(conversation) ? channelOf(conversation).color : undefined"
                                     variant="outlined"
                                     size="small"
                                     class="font-weight-bold"
-                                    :prepend-icon="conversation.is_whatsapp ? 'mdi-whatsapp' : 'mdi-robot-outline'"
+                                    :prepend-icon="channelOf(conversation).icon"
                                 >
-                                    {{ conversation.is_whatsapp ? 'WhatsApp' : 'Asistente' }}
+                                    {{ channelOf(conversation).label }}
+                                </v-chip>
+                                <v-chip
+                                    v-if="conversation.is_telegram"
+                                    variant="outlined"
+                                    size="small"
+                                    class="font-weight-bold"
+                                >
+                                    {{ conversation.is_internal ? 'Equipo' : 'Huésped' }}
                                 </v-chip>
                             </div>
                         </v-list-item>
@@ -281,7 +354,7 @@ function saveInstructions() {
                         </v-expansion-panel-title>
                         <v-expansion-panel-text>
                             <p class="text-body-large text-medium-emphasis mb-4">
-                                Escribe lo que quieras que el asistente (y la recepcionista de WhatsApp) sepa de tu hotel, además de tus datos, horarios, políticas y habitaciones.
+                                Escribe lo que quieras que el asistente (y la recepcionista de WhatsApp y Telegram) sepa de tu hotel, además de tus datos, horarios, políticas y habitaciones.
                             </p>
                             <v-textarea
                                 v-model="instructionsForm.ai_instructions"
@@ -410,6 +483,103 @@ function saveInstructions() {
                         </v-expansion-panel-text>
                     </v-expansion-panel>
                 </v-expansion-panels>
+
+                <v-expansion-panels v-if="can.manage_settings && telegram" v-model="telegramOpen" variant="accordion" class="mt-4">
+                    <v-expansion-panel rounded="xl">
+                        <v-expansion-panel-title class="text-title-medium font-weight-bold">
+                            <v-icon icon="mdi-send-circle-outline" color="info" class="mr-3" />
+                            Conexión con Telegram
+                            <v-chip
+                                :color="telegram.enabled ? 'success' : undefined"
+                                variant="flat"
+                                size="small"
+                                class="ml-3 font-weight-bold"
+                            >
+                                {{ telegram.enabled ? 'Activa' : 'Apagada' }}
+                            </v-chip>
+                        </v-expansion-panel-title>
+                        <v-expansion-panel-text>
+                            <p class="text-body-large text-medium-emphasis mb-4">
+                                Crea tu bot con <strong>@BotFather</strong> en Telegram y pega aquí su token. Quien esté en tu equipo y tenga su ID de Telegram
+                                en la sección Equipo usará al bot como asistente. Cualquier otra persona será atendida como huésped.
+                            </p>
+                            <v-switch
+                                v-model="telegramForm.telegram_enabled"
+                                color="success"
+                                label="Activar bot de Telegram"
+                                hide-details
+                                inset
+                                class="mb-2"
+                                :error-messages="telegramForm.errors.telegram_enabled"
+                            />
+                            <v-text-field
+                                v-model="telegramForm.telegram_bot_token"
+                                label="Bot Token"
+                                :type="showTelegramToken ? 'text' : 'password'"
+                                autocomplete="off"
+                                persistent-hint
+                                :hint="telegram.has_telegram_token
+                                    ? 'Ya hay un token guardado. Déjalo vacío para conservarlo o escribe uno nuevo para cambiarlo.'
+                                    : 'Pega aquí el token que te dio @BotFather.'"
+                                :append-inner-icon="showTelegramToken ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+                                :error-messages="telegramForm.errors.telegram_bot_token"
+                                class="mb-4"
+                                @click:append-inner="showTelegramToken = !showTelegramToken"
+                            >
+                                <template v-if="telegram.has_telegram_token" #prepend-inner>
+                                    <v-chip color="success" variant="tonal" size="small" prepend-icon="mdi-check-circle-outline" class="font-weight-bold">
+                                        Token guardado
+                                    </v-chip>
+                                </template>
+                            </v-text-field>
+                            <v-btn
+                                color="secondary"
+                                variant="flat"
+                                size="large"
+                                block
+                                prepend-icon="mdi-content-save-outline"
+                                :loading="telegramForm.processing"
+                                class="mb-6"
+                                @click="saveTelegram"
+                            >
+                                Guardar conexión
+                            </v-btn>
+                            <v-text-field
+                                :model-value="telegram.webhook_url"
+                                label="Dirección del webhook"
+                                readonly
+                                persistent-hint
+                                hint="Telegram solo acepta direcciones públicas con HTTPS."
+                                class="mb-4"
+                            >
+                                <template #append-inner>
+                                    <v-btn
+                                        icon="mdi-content-copy"
+                                        variant="text"
+                                        size="small"
+                                        aria-label="Copiar dirección del webhook"
+                                        @click="copyTelegramWebhookUrl"
+                                    />
+                                </template>
+                            </v-text-field>
+                            <v-btn
+                                color="info"
+                                variant="tonal"
+                                size="large"
+                                block
+                                prepend-icon="mdi-link-variant"
+                                :loading="syncingTelegram"
+                                :disabled="!telegram.enabled || !telegram.has_telegram_token || telegramForm.isDirty"
+                                @click="syncTelegramWebhook"
+                            >
+                                Conectar webhook en Telegram
+                            </v-btn>
+                            <p class="text-body-medium text-medium-emphasis mt-2 mb-0">
+                                Guarda la conexión primero. Si cambias el token, vuelve a conectar el webhook.
+                            </p>
+                        </v-expansion-panel-text>
+                    </v-expansion-panel>
+                </v-expansion-panels>
             </v-col>
 
             <!-- Chat -->
@@ -424,18 +594,18 @@ function saveInstructions() {
 
                 <v-card v-else variant="flat" border class="chat d-flex flex-column">
                     <div class="d-flex align-center ga-3 pa-4 border-b">
-                        <v-avatar :color="selected.is_whatsapp ? 'success' : 'secondary'" size="48">
-                            <v-icon :icon="selected.is_whatsapp ? 'mdi-whatsapp' : 'mdi-robot-outline'" color="white" size="28" />
+                        <v-avatar :color="channelOf(selected).color" size="48">
+                            <v-icon :icon="channelOf(selected).icon" color="white" size="28" />
                         </v-avatar>
                         <div class="flex-grow-1 min-width-0">
                             <div class="text-title-medium font-weight-bold text-wrap">
-                                {{ selected.is_whatsapp ? conversationTitle(selected) : 'Asistente IA' }}
+                                {{ isExternalChat(selected) ? conversationTitle(selected) : 'Asistente IA' }}
                             </div>
                             <div class="d-flex flex-wrap ga-2 align-center">
                                 <v-chip :color="statusColor(selected.status_color)" variant="flat" size="small" class="font-weight-bold">
                                     {{ selected.status_label }}
                                 </v-chip>
-                                <span v-if="selected.is_whatsapp && selected.guest_phone" class="text-body-medium text-medium-emphasis">
+                                <span v-if="isExternalChat(selected) && selected.guest_phone" class="text-body-medium text-medium-emphasis">
                                     {{ selected.guest_phone }}
                                 </span>
                             </div>
@@ -514,6 +684,18 @@ function saveInstructions() {
                             La recepcionista atiende este chat de WhatsApp. Aquí lo puedes leer, pero las respuestas salen solas desde tu número conectado.
                         </v-alert>
                         <v-alert
+                            v-else-if="selected.is_telegram && selected.status === 'active'"
+                            type="info"
+                            variant="tonal"
+                            icon="mdi-send-circle-outline"
+                            density="comfortable"
+                            class="mb-0"
+                        >
+                            {{ selected.is_internal
+                                ? 'Este es un chat de Telegram con una persona de tu equipo. Aquí lo puedes leer, pero el asistente le contesta por Telegram.'
+                                : 'La recepcionista atiende este chat de Telegram. Aquí lo puedes leer, pero las respuestas salen solas desde el bot de tu hotel.' }}
+                        </v-alert>
+                        <v-alert
                             v-else-if="selected.status === 'handed_off'"
                             type="warning"
                             variant="tonal"
@@ -529,8 +711,8 @@ function saveInstructions() {
                             density="comfortable"
                             class="mb-0"
                         >
-                            {{ selected.is_whatsapp
-                                ? 'Esta conversación está cerrada. Si el huésped escribe de nuevo, empezará una nueva.'
+                            {{ isExternalChat(selected)
+                                ? 'Esta conversación está cerrada. Si la persona escribe de nuevo, empezará una nueva.'
                                 : 'Esta conversación está cerrada. Inicia una nueva consulta para seguir preguntando.' }}
                         </v-alert>
 

@@ -12,7 +12,7 @@ class CreateTeamMemberAction
     /**
      * Add an employee to the hotel of the owner who creates it. The hotel never comes from the input.
      *
-     * @param  array{name: string, email: string, role: string, password: string}  $data
+     * @param  array{name: string, email: string, role: string, password: string, telegram_chat_id?: string|null}  $data
      */
     public function handle(User $owner, array $data): User
     {
@@ -24,6 +24,7 @@ class CreateTeamMemberAction
         $member->hotel_id = $owner->hotel_id;
         $member->role = UserRole::from($data['role']);
         $member->is_active = true;
+        $member->telegram_chat_id = filled($data['telegram_chat_id'] ?? null) ? $data['telegram_chat_id'] : null;
         $member->save();
 
         return $member;

@@ -8,6 +8,7 @@ enum AiConversationChannel: string
 {
     case Simulator = 'simulator';
     case Whatsapp = 'whatsapp';
+    case Telegram = 'telegram';
 
     /**
      * Human-readable channel name for the user interface (es-MX).
@@ -25,6 +26,8 @@ enum AiConversationChannel: string
         return match ($this) {
             self::Simulator => ReservationSource::Direct,
             self::Whatsapp => ReservationSource::Whatsapp,
+            // There is no Telegram source in the reservation sources, so these bookings are filed as "other".
+            self::Telegram => ReservationSource::Other,
         };
     }
 }

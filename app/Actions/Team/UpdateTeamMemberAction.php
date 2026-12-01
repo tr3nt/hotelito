@@ -12,9 +12,9 @@ use Illuminate\Validation\ValidationException;
 class UpdateTeamMemberAction
 {
     /**
-     * Update name, email and role, and the password only when a new one is sent.
+     * Update name, email, role and Telegram ID, and the password only when a new one is sent.
      *
-     * @param  array{name: string, email: string, role: string, password?: string|null}  $data
+     * @param  array{name: string, email: string, role: string, password?: string|null, telegram_chat_id?: string|null}  $data
      *
      * @throws ValidationException When the only active owner of the hotel tries to change their own role.
      */
@@ -30,6 +30,9 @@ class UpdateTeamMemberAction
             $member->name = $data['name'];
             $member->email = $data['email'];
             $member->role = $role;
+            if (array_key_exists('telegram_chat_id', $data)) {
+                $member->telegram_chat_id = filled($data['telegram_chat_id']) ? $data['telegram_chat_id'] : null;
+            }
 
             if (! empty($data['password'])) {
                 $member->password = $data['password'];

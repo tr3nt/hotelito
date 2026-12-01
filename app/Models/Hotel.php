@@ -37,12 +37,14 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'whatsapp_enabled',
     'whatsapp_phone_number_id',
     'whatsapp_access_token',
+    'telegram_enabled',
+    'telegram_bot_token',
     'currency',
     'plan',
     'subscription_ends_at',
     'is_active',
 ])]
-#[Hidden(['whatsapp_access_token'])]
+#[Hidden(['whatsapp_access_token', 'telegram_bot_token', 'telegram_webhook_secret'])]
 class Hotel extends Model
 {
     /** @use HasFactory<HotelFactory> */
@@ -100,6 +102,9 @@ class Hotel extends Model
             'whatsapp_enabled' => 'boolean',
             // Encrypted at rest and hidden from every array or JSON form of the hotel.
             'whatsapp_access_token' => 'encrypted',
+            'telegram_enabled' => 'boolean',
+            'telegram_bot_token' => 'encrypted',
+            'telegram_webhook_secret' => 'encrypted',
             'plan' => SubscriptionPlan::class,
             'subscription_ends_at' => 'date:Y-m-d',
         ];

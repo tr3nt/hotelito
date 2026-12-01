@@ -8,10 +8,12 @@ use App\Enums\AiConversationChannel;
 use App\Enums\AiConversationStatus;
 use App\Enums\Permission;
 use App\Exceptions\OpenRouterException;
+use App\Exceptions\TelegramException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\StoreAiMessageRequest;
 use App\Http\Requests\App\StoreWidgetMessageRequest;
 use App\Http\Requests\App\UpdateAiInstructionsRequest;
+use App\Http\Requests\App\UpdateTelegramSettingsRequest;
 use App\Http\Requests\App\UpdateWhatsAppSettingsRequest;
 use App\Http\Resources\AiConversationResource;
 use App\Models\AiConversation;
@@ -20,9 +22,11 @@ use App\Services\Ai\AiAssistantPanel;
 use App\Services\Ai\AiReceptionistService;
 use App\Services\Ai\AiTimeline;
 use App\Services\Ai\OpenRouterClient;
+use App\Services\Telegram\TelegramBotClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -61,6 +65,11 @@ class AiReceptionistController extends Controller
                 'has_whatsapp_token' => filled($user->hotel->whatsapp_access_token),
                 'webhook_url' => route('webhooks.whatsapp.receive'),
                 'is_server_ready' => filled(config('services.whatsapp.verify_token')),
+            ] : null,
+            'telegram' => $user->can(Permission::ManageSettings->value) ? [
+                'enabled' => $user->hotel->telegram_enabled,
+                'has_telegram_token' => filled($user->hotel->telegram_bot_token),
+                'webhook_url' => route('webhooks.telegram.receive', $user->hotel),
             ] : null,
             'isConfigured' => $client->isConfigured(),
         ]);
@@ -209,6 +218,77 @@ class AiReceptionistController extends Controller
 
         return back(fallback: route('app.ai-receptionist.index'))
             ->with('success', __('whatsapp.settings_updated'));
+    }
+
+    /**
+     * Turn the hotel's Telegram bot on or off. The token is only replaced when a new one is typed, and the secret
+     * Telegram sends with every update is created the first time. Turning the bot off also disconnects its webhook.
+     */
+    public function updateTelegram(UpdateTelegramSettingsRequest $request, TelegramBotClient $telegram): RedirectResponse
+    {
+        $hotel = $request->user()->hotel;
+        $wasEnabled = $hotel->telegram_enabled;
+
+        $hotel->telegram_enabled = $request->boolean('telegram_enabled');
+
+        if ($request->filled('telegram_bot_token')) {
+            $hotel->telegram_bot_token = $request->string('telegram_bot_token')->toString();
+        }
+
+        if (blank($hotel->telegram_webhook_secret)) {
+            $hotel->telegram_webhook_secret = Str::random(32);
+        }
+
+        $hotel->save();
+
+        if ($wasEnabled && ! $hotel->telegram_enabled && filled($hotel->telegram_bot_token)) {
+            try {
+                $telegram->deleteWebhook($hotel->telegram_bot_token);
+            } catch (TelegramException $exception) {
+                // The bot is already off on our side: Telegram's updates are answered with a 403 from now on.
+                report($exception);
+            }
+        }
+
+        return back(fallback: route('app.ai-receptionist.index'))
+            ->with('success', __('telegram.settings_updated'));
+    }
+
+    /**
+     * Register the hotel's webhook URL and secret in Telegram, so the bot starts sending its messages here.
+     */
+    public function syncTelegramWebhook(Request $request, TelegramBotClient $telegram): RedirectResponse
+    {
+        $hotel = $request->user()->hotel;
+        $redirect = back(fallback: route('app.ai-receptionist.index'));
+
+        if (blank($hotel->telegram_bot_token)) {
+            return $redirect->with('error', __('telegram.sync_needs_token'));
+        }
+
+        if (! $hotel->telegram_enabled) {
+            return $redirect->with('error', __('telegram.sync_needs_enabled'));
+        }
+
+        if (blank($hotel->telegram_webhook_secret)) {
+            $hotel->forceFill(['telegram_webhook_secret' => Str::random(32)])->save();
+        }
+
+        try {
+            $telegram->setWebhook(
+                $hotel->telegram_bot_token,
+                route('webhooks.telegram.receive', $hotel),
+                $hotel->telegram_webhook_secret,
+            );
+        } catch (TelegramException $exception) {
+            report($exception);
+
+            return $redirect->with('error', filled($exception->description())
+                ? __('telegram.sync_failed_detail', ['detail' => $exception->description()])
+                : __('telegram.sync_failed'));
+        }
+
+        return $redirect->with('success', __('telegram.sync_success'));
     }
 
     public function updateInstructions(UpdateAiInstructionsRequest $request): RedirectResponse

@@ -27,6 +27,7 @@ class StoreTeamMemberRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', $this->uniqueEmailRule()],
             'role' => ['required', Rule::enum(UserRole::class)],
             'password' => $this->passwordRules(),
+            'telegram_chat_id' => ['nullable', 'string', 'max:20', 'regex:/^[0-9]+$/', $this->uniqueTelegramChatIdRule()],
         ];
     }
 
@@ -36,6 +37,15 @@ class StoreTeamMemberRequest extends FormRequest
     protected function uniqueEmailRule(): Unique
     {
         return Rule::unique('users', 'email');
+    }
+
+    /**
+     * A Telegram chat identifies one person of the hotel: it cannot be linked to two members. Another hotel may use
+     * the same one, because the bot of each hotel only looks inside its own team.
+     */
+    protected function uniqueTelegramChatIdRule(): Unique
+    {
+        return Rule::unique('users', 'telegram_chat_id')->where('hotel_id', $this->user()->hotel_id);
     }
 
     /**
@@ -63,6 +73,9 @@ class StoreTeamMemberRequest extends FormRequest
             'password.required' => 'Escribe una contraseña temporal.',
             'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
             'password.max' => 'La contraseña es muy larga, usa máximo 255 caracteres.',
+            'telegram_chat_id.regex' => __('telegram.validation.chat_id_format'),
+            'telegram_chat_id.max' => __('telegram.validation.chat_id_format'),
+            'telegram_chat_id.unique' => __('telegram.validation.chat_id_unique'),
         ];
     }
 }

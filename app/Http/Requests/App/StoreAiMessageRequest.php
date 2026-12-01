@@ -45,8 +45,9 @@ class StoreAiMessageRequest extends FormRequest
                 /** @var AiConversation $conversation */
                 $conversation = $this->route('conversation');
 
-                if ($conversation->channel === AiConversationChannel::Whatsapp) {
-                    $validator->errors()->add('message', __('whatsapp.cannot_write_from_panel'));
+                // Only the team's own assistant is written from the panel: the other chats belong to real people.
+                if ($conversation->channel !== AiConversationChannel::Simulator) {
+                    $validator->errors()->add('message', __($conversation->channel === AiConversationChannel::Telegram ? 'telegram.cannot_write_from_panel' : 'whatsapp.cannot_write_from_panel'));
 
                     return;
                 }

@@ -90,29 +90,30 @@ class AiTools
     ) {}
 
     /**
-     * The names of the tools a channel can use.
+     * The names of the tools a conversation can use: the team's assistant, a guest on WhatsApp (who can ask for a person)
+     * or a guest on Telegram (who only gets availability and reservations). Telegram cannot follow a `navigate` action.
      *
      * @return list<string>
      */
-    public function availableTools(AiConversationChannel $channel): array
+    public function availableTools(AiConversation $conversation): array
     {
-        return match ($channel) {
-            AiConversationChannel::Simulator => [
-                self::CHECK_AVAILABILITY,
-                self::CREATE_PENDING_RESERVATION,
-                self::GET_ROOMS_STATUS,
-                self::SEARCH_GUESTS,
-                self::CHECK_SUPPLIES,
-                self::GET_TODAY_SUMMARY,
-                self::NAVIGATE_TO_SECTION,
-                self::SEND_REPORT_EMAIL,
-                self::GET_PORTAL_HELP,
-            ],
-            AiConversationChannel::Whatsapp => [
-                self::CHECK_AVAILABILITY,
-                self::CREATE_PENDING_RESERVATION,
-                self::HANDOFF_TO_HUMAN,
-            ],
+        $internal = [
+            self::CHECK_AVAILABILITY,
+            self::CREATE_PENDING_RESERVATION,
+            self::GET_ROOMS_STATUS,
+            self::SEARCH_GUESTS,
+            self::CHECK_SUPPLIES,
+            self::GET_TODAY_SUMMARY,
+            self::NAVIGATE_TO_SECTION,
+            self::SEND_REPORT_EMAIL,
+            self::GET_PORTAL_HELP,
+        ];
+
+        return match (true) {
+            $conversation->channel === AiConversationChannel::Telegram && $conversation->isInternal() => array_values(array_diff($internal, [self::NAVIGATE_TO_SECTION])),
+            $conversation->channel === AiConversationChannel::Telegram => [self::CHECK_AVAILABILITY, self::CREATE_PENDING_RESERVATION],
+            $conversation->channel === AiConversationChannel::Whatsapp => [self::CHECK_AVAILABILITY, self::CREATE_PENDING_RESERVATION, self::HANDOFF_TO_HUMAN],
+            default => $internal,
         };
     }
 
@@ -123,7 +124,7 @@ class AiTools
      */
     public function definitions(AiConversation $conversation): array
     {
-        $available = $this->availableTools($conversation->channel);
+        $available = $this->availableTools($conversation);
 
         return array_values(array_filter(
             $this->allDefinitions(),
@@ -327,7 +328,7 @@ class AiTools
         }
 
         // A model can ask for any name: only the tools this channel was given run.
-        if (! in_array($name, $this->availableTools($conversation->channel), true)) {
+        if (! in_array($name, $this->availableTools($conversation), true)) {
             return $this->failure(__('ai.tool.unknown_tool', ['tool' => $name]));
         }
 
@@ -458,8 +459,8 @@ class AiTools
             ]);
         });
 
-        // The guest on the other side of a WhatsApp chat is the one who booked; in the team's assistant they are not.
-        if ($conversation->channel === AiConversationChannel::Whatsapp) {
+        // The guest on the other side of a chat is the one who booked; in the team's assistant they are not.
+        if (! $conversation->isInternal()) {
             $conversation->forceFill([
                 'guest_name' => $reservation->guest->full_name,
                 'guest_phone' => $reservation->guest->phone,
@@ -774,9 +775,9 @@ class AiTools
 
     private function reservationNote(AiConversation $conversation): string
     {
-        return $conversation->channel === AiConversationChannel::Whatsapp
-            ? __('ai.reservation_note', ['channel' => $conversation->channel->label()])
-            : __('ai.reservation_note_assistant');
+        return $conversation->isInternal()
+            ? __('ai.reservation_note_assistant')
+            : __('ai.reservation_note', ['channel' => $conversation->channel->label()]);
     }
 
     private function normalizePhone(string $phone): string

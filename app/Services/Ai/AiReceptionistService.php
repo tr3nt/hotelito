@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Ai;
 
-use App\Enums\AiConversationChannel;
 use App\Enums\AiMessageRole;
 use App\Exceptions\OpenRouterException;
 use App\Models\AiConversation;
@@ -12,6 +11,7 @@ use App\Models\AiMessage;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * The hotel's AI: sends the conversation to the model, runs the tools it asks for against the
@@ -43,9 +43,15 @@ class AiReceptionistService
      *
      * @throws OpenRouterException When the AI provider is not configured or cannot answer. Nothing is stored in that case.
      * @throws ValidationException When the conversation is already being answered.
+     * @throws InvalidArgumentException When the conversation is the team's and there is no user of its hotel.
      */
     public function reply(AiConversation $conversation, string $text, ?string $externalMessageId = null, ?User $user = null, bool $canNavigate = true): AiReply
     {
+        // The internal assistant exposes the hotel's data: it only runs for a member of that same hotel.
+        if ($conversation->isInternal() && ($user === null || (int) $user->hotel_id !== (int) $conversation->hotel_id)) {
+            throw new InvalidArgumentException('The internal assistant needs a user of the hotel of the conversation.');
+        }
+
         if (! $this->client->isConfigured()) {
             throw OpenRouterException::notConfigured();
         }
@@ -128,7 +134,7 @@ class AiReceptionistService
 
     private function fallbackReply(AiConversation $conversation): string
     {
-        return __($conversation->channel === AiConversationChannel::Whatsapp ? 'ai.fallback_reply' : 'ai.fallback_reply_internal');
+        return __($conversation->isInternal() ? 'ai.fallback_reply_internal' : 'ai.fallback_reply');
     }
 
     /**

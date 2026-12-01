@@ -10,6 +10,7 @@ return [
     'ai_conversation_channel' => [
         'simulator' => 'Asistente IA',
         'whatsapp' => 'WhatsApp',
+        'telegram' => 'Telegram',
     ],
     'ai_conversation_status' => [
         'active' => 'Activa',

@@ -17,6 +17,14 @@ class UpdateTeamMemberRequest extends StoreTeamMemberRequest
     }
 
     /**
+     * The member being edited may keep their own Telegram ID.
+     */
+    protected function uniqueTelegramChatIdRule(): Unique
+    {
+        return parent::uniqueTelegramChatIdRule()->ignore($this->route('member'));
+    }
+
+    /**
      * The password is only changed when a new one is typed; an empty field leaves it as it is.
      *
      * @return array<int, string>

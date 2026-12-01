@@ -17,8 +17,9 @@ const { smAndUp } = useDisplay();
 const form = useForm({
     name: '',
     email: '',
-    role: 'receptionist',
+        role: 'receptionist',
     password: '',
+    telegram_chat_id: '',
 });
 
 const isEditing = computed(() => props.member !== null);
@@ -38,8 +39,9 @@ watch(
         form.defaults({
             name: props.member?.name ?? '',
             email: props.member?.email ?? '',
-            role: props.member?.role ?? 'receptionist',
+                        role: props.member?.role ?? 'receptionist',
             password: '',
+            telegram_chat_id: props.member?.telegram_chat_id ?? '',
         });
         form.reset();
         showPassword.value = false;
@@ -123,6 +125,18 @@ function submit() {
                         :append-inner-icon="showPassword ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
                         :error-messages="form.errors.password"
                         @click:append-inner="showPassword = !showPassword"
+                        class="mb-2"
+                    />
+                    <v-text-field
+                        v-model="form.telegram_chat_id"
+                        label="ID de Telegram (opcional)"
+                        inputmode="numeric"
+                        autocomplete="off"
+                        maxlength="20"
+                        prepend-inner-icon="mdi-send-circle-outline"
+                        hint="Pídele que envíe /mi-id al bot del hotel para obtener su ID. Así el bot la reconocerá como parte del equipo."
+                        persistent-hint
+                        :error-messages="form.errors.telegram_chat_id"
                     />
                 </v-form>
             </v-card-text>
