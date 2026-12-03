@@ -1,5 +1,6 @@
 import { createInertiaApp } from '@inertiajs/vue3';
 import { createPinia } from 'pinia';
+import 'driver.js/dist/driver.css';
 import vuetify from './plugins/vuetify';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Hotelito';

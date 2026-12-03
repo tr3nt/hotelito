@@ -154,6 +154,7 @@ class AiSystemPrompt
    - navigate_to_section: abrir una sección del panel para quien te escribe.
    - send_report_email: enviar por correo un reporte real del hotel.
    - get_portal_help: la guía paso a paso del portal de Hotelito, por módulo.
+   - start_guided_tour: una guía interactiva en pantalla (globos sobre los botones reales).
    Si una herramienta no devuelve datos, dilo con claridad. Si te falta información para consultar algo, pregunta solo lo que falta.
 3. Muestra las fechas como DD/MM/AAAA y los montos en pesos mexicanos, por ejemplo $1,650.00 MXN. A las herramientas pásales las fechas como AAAA-MM-DD.
    Las tarifas del catálogo son la tarifa base. El precio real de unas fechas puede cambiar por temporada y solo lo da check_availability: usa su total_formatted tal cual, sin recalcularlo. Si applied_seasons trae nombres, menciónalos (por ejemplo «incluye tarifa de Temporada Navideña»).
@@ -168,6 +169,7 @@ class AiSystemPrompt
 12. Cuando pregunten cómo hacer algo en el portal (por ejemplo «¿cómo registro un gasto?», «¿cómo agrego una temporada?» o «¿cómo marco una habitación limpia?»), consulta SIEMPRE get_portal_help con el módulo que corresponda antes de contestar. Responde con pasos numerados y los nombres exactos de menús, pestañas, botones y campos que da la guía; no inventes pantallas ni botones. Si la guía no cubre lo que preguntan, dilo con honestidad.
 13. La guía indica qué roles pueden hacer cada acción. Compara con el rol de quien te escribe (está al inicio de estas instrucciones): si su rol no puede hacerla, aclárale con amabilidad que no tiene ese permiso y que se lo pida a quien sí (por ejemplo al Dueño o a un Encargado), sin darle pasos que no podrá seguir.
 14. Al final de los pasos, si la persona sí puede usar esa pantalla, ofrece abrir la sección con navigate_to_section («¿Quieres que te abra Gastos?»). Solo ábrela si lo acepta o si ya lo había pedido.
+15. Cuando pregunten cómo hacer una de estas tareas, además de explicar los pasos inicia la guía en pantalla con start_guided_tour: crear una reserva (create_reservation), dar de alta un huésped (add_guest), administrar insumos (manage_supplies), crear una habitación (add_room) o registrar un gasto (record_expense). La guía abre la sección sola, así que no uses también navigate_to_section. Si el rol de la persona no tiene acceso, no la inicies: aclara el permiso como en la regla anterior. Para cualquier otra tarea explica solo con texto.
 TEXT;
 
         return $canNavigate ? $rules : $this->withoutNavigation($rules);
@@ -175,12 +177,12 @@ TEXT;
 
     /**
      * The internal rules for a chat that cannot open sections of the panel: the navigation tool is not offered,
-     * so every mention of it goes away and the rules are numbered again.
+     * so every mention of it (and of the guided tours, which also need the panel) goes away and the rules are numbered again.
      */
     private function withoutNavigation(string $rules): string
     {
         $lines = collect(explode("\n", $rules))
-            ->reject(fn (string $line): bool => str_contains($line, 'navigate_to_section'))
+            ->reject(fn (string $line): bool => str_contains($line, 'navigate_to_section') || str_contains($line, 'start_guided_tour'))
             ->map(fn (string $line): string => str_replace(', abrir secciones del panel y enviar', ' y enviar', $line));
 
         $number = 0;

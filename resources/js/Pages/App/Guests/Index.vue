@@ -134,7 +134,14 @@ function confirmDelete() {
                     Tu directorio de personas que se han hospedado o se hospedarán contigo.
                 </p>
             </div>
-            <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-account-plus-outline" @click="openCreate">
+            <v-btn
+                data-tour="btn-new-guest"
+                color="primary"
+                variant="flat"
+                size="large"
+                prepend-icon="mdi-account-plus-outline"
+                @click="openCreate"
+            >
                 Nuevo huésped
             </v-btn>
         </div>
@@ -166,6 +173,7 @@ function confirmDelete() {
                     <v-col cols="12" md="7">
                         <v-text-field
                             v-model="search"
+                            data-tour="guests-search"
                             label="Buscar por nombre, teléfono, correo o identificación"
                             prepend-inner-icon="mdi-magnify"
                             clearable

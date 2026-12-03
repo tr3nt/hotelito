@@ -12,7 +12,7 @@ use App\Models\AiMessage;
 final readonly class AiReply
 {
     /**
-     * @param  list<array{type: string, url: string, label: string}>  $clientActions
+     * @param  list<array<string, string>>  $clientActions
      */
     public function __construct(
         public AiMessage $message,

@@ -1,5 +1,7 @@
 import { router } from '@inertiajs/vue3';
 import { defineStore } from 'pinia';
+import { nextTick } from 'vue';
+import { runGuidedTour } from '../tours/guidedTours';
 import { requestJson } from '../utils/http';
 
 const POSITION_KEY = 'hotelito.aiAssistant.position';
@@ -149,16 +151,42 @@ export const useAiAssistantStore = defineStore('aiAssistant', {
         },
 
         /**
-         * Do what the assistant's tools asked of the browser. Only `navigate` exists: the page behind changes through
-         * Inertia and the layout keeps this window and its conversation as they are.
+         * Do what the assistant's tools asked of the browser: `start_tour` opens a guided tour and `navigate` changes the page
+         * behind through Inertia, and the layout keeps this window and its conversation as they are.
          */
         runClientActions(actions) {
+            const tour = [...actions].reverse().find((action) => action.type === 'start_tour');
+
+            if (tour && typeof tour.url === 'string' && tour.url.startsWith('/app') && typeof tour.tour_id === 'string') {
+                this.startTour(tour);
+
+                return;
+            }
+
             const navigation = [...actions].reverse().find((action) => action.type === 'navigate');
 
             // Only panel URLs: the server sends them from a fixed list, but the browser does not trust that blindly.
             if (navigation && typeof navigation.url === 'string' && navigation.url.startsWith('/app')) {
                 router.visit(navigation.url);
             }
+        },
+
+        /**
+         * Open the page of a guided tour (if the user is not on it) and run the tour there. The window closes while
+         * the tour runs because it would cover the elements being pointed at; the conversation stays as it is.
+         */
+        startTour(tour) {
+            this.close();
+
+            const target = new URL(tour.url, window.location.origin);
+
+            if (target.pathname + target.search === window.location.pathname + window.location.search) {
+                nextTick(() => runGuidedTour(tour.tour_id));
+
+                return;
+            }
+
+            router.visit(tour.url, { onSuccess: () => runGuidedTour(tour.tour_id) });
         },
 
         apply(payload) {

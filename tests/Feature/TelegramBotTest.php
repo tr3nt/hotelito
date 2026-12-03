@@ -506,6 +506,7 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('Asistente Operativo interno', $system);
         $this->assertStringContainsString('Telegram', $system);
         $this->assertStringNotContainsString('navigate_to_section', $system);
+        $this->assertStringNotContainsString('start_guided_tour', $system);
         $this->assertStringNotContainsString('recepcionista virtual', $system);
 
         // The tool ran against the real supplies of the hotel.
@@ -526,6 +527,17 @@ class TelegramBotTest extends TestCase
 
         $this->assertFalse($result['ok']);
         $this->assertSame('La herramienta «navigate_to_section» no existe.', $result['error']);
+    }
+
+    public function test_the_assistant_on_telegram_cannot_start_guided_tours_of_the_panel(): void
+    {
+        $this->fakeApis([$this->toolReply('start_guided_tour', ['tour_id' => 'add_guest']), $this->textReply('Eso solo se puede en el panel.')]);
+
+        $this->receive($this->hotelA, $this->update(chatId: self::OWNER_CHAT, text: '¿Cómo doy de alta un huésped?'))->assertOk();
+
+        $result = $this->lastToolResult();
+        $this->assertFalse($result['ok']);
+        $this->assertSame('La herramienta «start_guided_tour» no existe.', $result['error']);
     }
 
     public function test_the_team_member_can_ask_for_a_report_by_email_with_their_own_permissions(): void

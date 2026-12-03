@@ -169,6 +169,7 @@ function confirmDelete() {
             </div>
             <v-btn
                 v-if="roomTypes.length > 0 && can.manage_rooms"
+                data-tour="btn-new-room"
                 color="primary"
                 variant="flat"
                 size="large"

@@ -19,6 +19,7 @@
     "dependencies": {
         "@inertiajs/vue3": "^3.11.0",
         "@mdi/font": "^7.4.47",
+        "driver.js": "^1.14.0",
         "pinia": "^4.1.0",
         "vue": "^3.5.46",
         "vuetify": "^4.3.5"

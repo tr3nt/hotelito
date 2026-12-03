@@ -60,6 +60,26 @@ class Guest extends Model
     }
 
     /**
+     * A phone number reduced to what identifies it: only digits, and the last 10 when it has at least 10
+     * (so `+52 444 123 4567`, `5214441234567` and `444-123-4567` give the same value).
+     * Null when it has fewer than 10 digits, because that is not a complete number to compare with.
+     */
+    public static function normalizedPhone(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
+
+        return strlen($digits) >= 10 ? substr($digits, -10) : null;
+    }
+
+    /**
+     * An email in the form used to compare two of them: trimmed and lowercase.
+     */
+    public static function normalizedEmail(?string $email): string
+    {
+        return strtolower(trim((string) $email));
+    }
+
+    /**
      * @return HasMany<Reservation, $this>
      */
     public function reservations(): HasMany

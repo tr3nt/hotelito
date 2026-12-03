@@ -179,7 +179,7 @@ function confirmDelete() {
                     Registra lo que gasta el hotel para operar: luz, agua, insumos, reparaciones y más.
                 </p>
             </div>
-            <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
+            <v-btn data-tour="btn-new-expense" color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
                 Registrar gasto
             </v-btn>
         </div>

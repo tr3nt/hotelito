@@ -312,6 +312,7 @@ const quickActions = {
             </div>
             <v-btn
                 v-if="rooms.length > 0"
+                data-tour="btn-new-reservation"
                 color="primary"
                 variant="flat"
                 size="large"
@@ -338,6 +339,7 @@ const quickActions = {
         <template v-else>
             <v-btn-toggle
                 :model-value="view"
+                data-tour="reservations-view-toggle"
                 mandatory
                 color="primary"
                 variant="outlined"
@@ -364,7 +366,7 @@ const quickActions = {
             </div>
 
             <div v-show="view === 'list'">
-                <v-card variant="flat" border class="filter-card pa-4 mb-6">
+                <v-card variant="flat" border class="filter-card pa-4 mb-6" data-tour="reservations-filters">
                     <v-progress-linear
                         :active="loading"
                         indeterminate

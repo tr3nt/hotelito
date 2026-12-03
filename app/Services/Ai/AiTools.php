@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ai;
 
+use App\Actions\Guests\FindOrCreateGuestAction;
 use App\Actions\Reservations\CheckRoomAvailabilityAction;
 use App\Actions\Reservations\CreateReservationAction;
 use App\Enums\AiConversationChannel;
@@ -64,6 +65,8 @@ class AiTools
 
     public const GET_PORTAL_HELP = 'get_portal_help';
 
+    public const START_GUIDED_TOUR = 'start_guided_tour';
+
     private const MAX_NIGHTS = 60;
 
     private const MAX_OPTIONS = 20;
@@ -87,11 +90,14 @@ class AiTools
         private AiNavigation $navigation,
         private AiHotelReports $reports,
         private PortalGuideService $guide,
+        private FindOrCreateGuestAction $findOrCreateGuest,
+        private AiGuidedTours $tours,
     ) {}
 
     /**
      * The names of the tools a conversation can use: the team's assistant, a guest on WhatsApp (who can ask for a person)
-     * or a guest on Telegram (who only gets availability and reservations). Telegram cannot follow a `navigate` action.
+     * or a guest on Telegram (who only gets availability and reservations). Telegram cannot follow a `navigate` or `start_tour` action,
+     * so the team's chat there gets neither navigation nor guided tours: they only exist in the panel.
      *
      * @return list<string>
      */
@@ -107,10 +113,11 @@ class AiTools
             self::NAVIGATE_TO_SECTION,
             self::SEND_REPORT_EMAIL,
             self::GET_PORTAL_HELP,
+            self::START_GUIDED_TOUR,
         ];
 
         return match (true) {
-            $conversation->channel === AiConversationChannel::Telegram && $conversation->isInternal() => array_values(array_diff($internal, [self::NAVIGATE_TO_SECTION])),
+            $conversation->channel === AiConversationChannel::Telegram && $conversation->isInternal() => array_values(array_diff($internal, [self::NAVIGATE_TO_SECTION, self::START_GUIDED_TOUR])),
             $conversation->channel === AiConversationChannel::Telegram => [self::CHECK_AVAILABILITY, self::CREATE_PENDING_RESERVATION],
             $conversation->channel === AiConversationChannel::Whatsapp => [self::CHECK_AVAILABILITY, self::CREATE_PENDING_RESERVATION, self::HANDOFF_TO_HUMAN],
             default => $internal,
@@ -171,6 +178,7 @@ class AiTools
                             'guest_first_name' => ['type' => 'string', 'description' => 'Nombre(s) del huésped.'],
                             'guest_last_name' => ['type' => 'string', 'description' => 'Apellido(s) del huésped.'],
                             'guest_phone' => ['type' => 'string', 'description' => 'Teléfono del huésped.'],
+                            'guest_email' => ['type' => 'string', 'description' => 'Correo electrónico del huésped (opcional, solo si lo dio). Ayuda a reconocer a un huésped que ya está registrado.'],
                             'adults' => ['type' => 'integer', 'description' => 'Cantidad de adultos.', 'minimum' => 1],
                             'children' => ['type' => 'integer', 'description' => 'Cantidad de niños (0 si no hay).', 'minimum' => 0],
                             'notes' => ['type' => 'string', 'description' => 'Peticiones especiales del cliente (opcional).'],
@@ -298,6 +306,24 @@ class AiTools
             [
                 'type' => 'function',
                 'function' => [
+                    'name' => self::START_GUIDED_TOUR,
+                    'description' => 'Inicia en la pantalla de la persona una guía interactiva paso a paso (globos que señalan los botones reales). Úsala cuando pregunten cómo hacer una de estas tareas: crear una reserva, dar de alta un huésped, administrar insumos, crear una habitación o registrar un gasto. La guía abre la sección sola. Solo funciona si su rol tiene permiso para esa sección.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'tour_id' => [
+                                'type' => 'string',
+                                'enum' => $this->tours->ids(),
+                                'description' => 'Guía a iniciar: create_reservation (crear una reserva), add_guest (dar de alta un huésped), manage_supplies (insumos y semáforo), add_room (crear una habitación), record_expense (registrar un gasto).',
+                            ],
+                        ],
+                        'required' => ['tour_id'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
                     'name' => self::HANDOFF_TO_HUMAN,
                     'description' => 'Transfiere la conversación a una persona de recepción cuando el cliente lo pide o el tema está fuera de tu alcance.',
                     'parameters' => [
@@ -344,6 +370,7 @@ class AiTools
                 self::NAVIGATE_TO_SECTION => $this->navigateToSection($conversation, $arguments, $context),
                 self::SEND_REPORT_EMAIL => $this->sendReportEmail($conversation, $arguments, $context),
                 self::GET_PORTAL_HELP => $this->getPortalHelp($arguments),
+                self::START_GUIDED_TOUR => $this->startGuidedTour($conversation, $arguments, $context),
                 default => $this->failure(__('ai.tool.unknown_tool', ['tool' => $name])),
             };
         } catch (ValidationException $exception) {
@@ -417,12 +444,18 @@ class AiTools
     private function createPendingReservation(AiConversation $conversation, array $arguments): array
     {
         $hotel = $conversation->hotel;
+
+        if (is_string($arguments['guest_email'] ?? null)) {
+            $arguments['guest_email'] = trim($arguments['guest_email']);
+        }
+
         $data = $this->validate($arguments, [
             ...$this->dateRules(),
             'room_id' => ['required', 'integer'],
             'guest_first_name' => ['required', 'string', 'max:100'],
             'guest_last_name' => ['required', 'string', 'max:100'],
             'guest_phone' => ['required', 'string', 'max:30', 'regex:/^[0-9+().\-\s]+$/'],
+            'guest_email' => ['nullable', 'string', 'max:255', 'email:rfc'],
             'adults' => ['required', 'integer', 'min:1', 'max:20'],
             'children' => ['nullable', 'integer', 'min:0', 'max:20'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -444,7 +477,7 @@ class AiTools
         }
 
         $reservation = DB::transaction(function () use ($conversation, $hotel, $room, $data, $checkIn, $checkOut, $adults, $children) {
-            $guest = $this->findOrCreateGuest($hotel, trim($data['guest_first_name']), trim($data['guest_last_name']), trim($data['guest_phone']));
+            $guest = $this->findOrCreateGuest->handle($hotel, trim($data['guest_first_name']), trim($data['guest_last_name']), $data['guest_phone'], $data['guest_email'] ?? null);
 
             return $this->createReservation->handle([
                 'room_id' => $room->id,
@@ -567,6 +600,43 @@ class AiTools
             'topic' => $topic,
             'guide' => $guide,
             'message' => __('ai.tool.portal_help_hint'),
+        ];
+    }
+
+    /**
+     * Start a guided tour in the browser for the person writing. The tool only records a `start_tour` action:
+     * the widget opens the page and runs the tour. The same rules as opening the section apply.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function startGuidedTour(AiConversation $conversation, array $arguments, AiToolContext $context): array
+    {
+        $tourIds = $this->tours->ids();
+        $data = $this->validate($arguments, [
+            'tour_id' => ['required', 'string', Rule::in($tourIds)],
+        ], ['tour_id.in' => __('ai.tool.invalid_option', ['attribute' => 'tour_id', 'values' => implode(', ', $tourIds)])]);
+
+        $user = $context->user;
+
+        if (! $context->canNavigate) {
+            return $this->failure(__('ai.tool.tour_unavailable'));
+        }
+
+        if ($user === null || (int) $user->hotel_id !== (int) $conversation->hotel_id || ! $this->tours->canStart($user, $data['tour_id'])) {
+            return $this->failure(__('ai.tool.tour_forbidden'));
+        }
+
+        $url = $this->tours->url($data['tour_id']);
+        $section = $this->tours->label($data['tour_id']);
+        $context->clientActions[] = ['type' => 'start_tour', 'tour_id' => $data['tour_id'], 'url' => $url];
+
+        return [
+            'ok' => true,
+            'tour_id' => $data['tour_id'],
+            'section' => $section,
+            'url' => $url,
+            'message' => __('ai.tool.tour_started', ['section' => $section]),
         ];
     }
 
@@ -746,43 +816,11 @@ class AiTools
         return ['ok' => true, 'message' => __('ai.tool.handed_off')];
     }
 
-    /**
-     * A guest is reused when the hotel already has someone with the same phone number (ignoring spaces and dashes).
-     */
-    private function findOrCreateGuest(Hotel $hotel, string $firstName, string $lastName, string $phone): Guest
-    {
-        $normalized = $this->normalizePhone($phone);
-
-        $guest = Guest::query()
-            ->where('hotel_id', $hotel->id)
-            ->whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '.', ''), '(', ''), ')', '') = ?", [$normalized])
-            ->first();
-
-        if ($guest !== null) {
-            return $guest;
-        }
-
-        $guest = new Guest([
-            'first_name' => $firstName,
-            'last_name' => $lastName,
-            'phone' => $phone,
-        ]);
-        $guest->hotel_id = $hotel->id;
-        $guest->save();
-
-        return $guest;
-    }
-
     private function reservationNote(AiConversation $conversation): string
     {
         return $conversation->isInternal()
             ? __('ai.reservation_note_assistant')
             : __('ai.reservation_note', ['channel' => $conversation->channel->label()]);
-    }
-
-    private function normalizePhone(string $phone): string
-    {
-        return str_replace([' ', '-', '.', '(', ')'], '', $phone);
     }
 
     /**
@@ -861,6 +899,8 @@ class AiTools
             'recipient_email' => 'recipient_email',
             'report_type' => 'report_type',
             'topic' => 'topic',
+            'guest_email' => 'guest_email',
+            'tour_id' => 'tour_id',
         ];
     }
 

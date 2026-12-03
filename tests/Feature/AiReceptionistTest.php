@@ -24,6 +24,7 @@ use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Supply;
 use App\Models\User;
+use App\Services\Ai\AiGuidedTours;
 use App\Services\Ai\AiNavigation;
 use App\Services\Ai\AiReceptionistService;
 use App\Services\Ai\AiToolContext;
@@ -254,7 +255,7 @@ class AiReceptionistTest extends TestCase
             $this->assertSame('system', $system['role']);
             $this->assertSame('user', $data['messages'][1]['role']);
             $this->assertSame(
-                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'navigate_to_section', 'send_report_email', 'get_portal_help'],
+                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'navigate_to_section', 'send_report_email', 'get_portal_help', 'start_guided_tour'],
                 array_column(array_column($data['tools'], 'function'), 'name'),
             );
 
@@ -534,6 +535,196 @@ class AiReceptionistTest extends TestCase
         $this->assertSame(1, Guest::query()->where('hotel_id', $this->hotelA->id)->where('phone', 'like', '%1234%')->count());
         $this->assertSame($existing->id, Reservation::query()->firstOrFail()->guest_id);
         $this->assertNotSame($otherHotel->id, Reservation::query()->firstOrFail()->guest_id);
+    }
+
+    // Reservations by the AI do not duplicate guests
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function samePhoneInOtherFormats(): array
+    {
+        return [
+            'country code with spaces' => ['444-123-4567', '+52 444 123 4567'],
+            'country code and mobile 1' => ['444-123-4567', '5214441234567'],
+            'parentheses' => ['444-123-4567', '(444) 123 4567'],
+            'saved with country code' => ['+52 444 123 4567', '444.123.4567'],
+            'saved without separators' => ['4441234567', '+52-444-123-45-67'],
+        ];
+    }
+
+    #[DataProvider('samePhoneInOtherFormats')]
+    public function test_a_guest_saved_with_the_same_phone_in_another_format_is_reused(string $saved, string $incoming): void
+    {
+        $existing = Guest::factory()->for($this->hotelA)->create(['first_name' => 'Lucía', 'last_name' => 'Ramírez', 'phone' => $saved, 'email' => 'lucia@example.com']);
+        $guestsBefore = Guest::query()->count();
+
+        $result = $this->runTool($this->conversation(), 'create_pending_reservation', $this->reservationArguments($this->room102, ['guest_phone' => $incoming]));
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame($guestsBefore, Guest::query()->count());
+        $this->assertSame($existing->id, Reservation::query()->firstOrFail()->guest_id);
+        $this->assertSame($saved, $existing->fresh()->phone);
+    }
+
+    public function test_a_guest_with_the_same_email_is_reused_and_the_missing_phone_is_filled(): void
+    {
+        $existing = Guest::factory()->for($this->hotelA)->create(['first_name' => 'María', 'last_name' => 'Soto', 'phone' => null, 'email' => 'Maria.Soto@Example.com']);
+        $guestsBefore = Guest::query()->count();
+
+        $result = $this->runTool($this->conversation(), 'create_pending_reservation', $this->reservationArguments($this->room102, [
+            'guest_first_name' => 'Mary',
+            'guest_last_name' => 'Soto',
+            'guest_phone' => '55 9876 5432',
+            'guest_email' => '  maria.soto@example.COM ',
+        ]));
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame($guestsBefore, Guest::query()->count());
+        $this->assertSame($existing->id, Reservation::query()->firstOrFail()->guest_id);
+
+        $existing->refresh();
+        $this->assertSame('55 9876 5432', $existing->phone);
+        // Nothing that was already saved is overwritten, not even the name or the way the email was written.
+        $this->assertSame('Maria.Soto@Example.com', $existing->email);
+        $this->assertSame('María', $existing->first_name);
+    }
+
+    public function test_the_phone_is_looked_up_before_the_email(): void
+    {
+        $byPhone = Guest::factory()->for($this->hotelA)->create(['phone' => '444 123 4567', 'email' => 'uno@example.com']);
+        Guest::factory()->for($this->hotelA)->create(['phone' => '55 0000 1111', 'email' => 'dos@example.com']);
+
+        $this->runTool($this->conversation(), 'create_pending_reservation', $this->reservationArguments($this->room102, [
+            'guest_phone' => '+52 444 123 4567',
+            'guest_email' => 'dos@example.com',
+        ]));
+
+        $this->assertSame($byPhone->id, Reservation::query()->firstOrFail()->guest_id);
+        // The email of the booking was not the one saved for this guest, so it stays as it was.
+        $this->assertSame('uno@example.com', $byPhone->fresh()->email);
+    }
+
+    public function test_a_guest_found_by_phone_gets_its_missing_email_without_losing_the_saved_data(): void
+    {
+        $existing = Guest::factory()->for($this->hotelA)->create(['phone' => '444 123 4567', 'email' => null]);
+
+        $this->runTool($this->conversation(), 'create_pending_reservation', $this->reservationArguments($this->room102, [
+            'guest_phone' => '4441234567',
+            'guest_email' => 'Nueva@Example.com',
+        ]));
+
+        $this->assertSame('Nueva@Example.com', $existing->fresh()->email);
+        $this->assertSame('444 123 4567', $existing->fresh()->phone);
+    }
+
+    public function test_two_people_with_the_same_name_but_other_contact_data_are_not_mixed(): void
+    {
+        $existing = Guest::factory()->for($this->hotelA)->create([
+            'first_name' => 'Lucía', 'last_name' => 'Ramírez', 'phone' => '444 123 4567', 'email' => 'lucia.uno@example.com',
+        ]);
+
+        $this->runTool($this->conversation(), 'create_pending_reservation', $this->reservationArguments($this->room102, [
+            'guest_first_name' => 'Lucía',
+            'guest_last_name' => 'Ramírez',
+            'guest_phone' => '55 8888 7777',
+            'guest_email' => 'lucia.dos@example.com',
+        ]));
+
+        $reservation = Reservation::query()->firstOrFail();
+        $this->assertNotSame($existing->id, $reservation->guest_id);
+        $this->assertSame(2, Guest::query()->where('hotel_id', $this->hotelA->id)->where('last_name', 'Ramírez')->count());
+        $this->assertSame('55 8888 7777', $reservation->guest->phone);
+        $this->assertSame('lucia.dos@example.com', $reservation->guest->email);
+        $this->assertSame('444 123 4567', $existing->fresh()->phone);
+    }
+
+    public function test_a_phone_with_fewer_than_ten_digits_never_matches_a_guest(): void
+    {
+        $existing = Guest::factory()->for($this->hotelA)->create(['phone' => '123-4567', 'email' => null]);
+
+        $this->runTool($this->conversation(), 'create_pending_reservation', $this->reservationArguments($this->room102, ['guest_phone' => '123 4567']));
+
+        $this->assertNotSame($existing->id, Reservation::query()->firstOrFail()->guest_id);
+        $this->assertSame(2, Guest::query()->where('phone', 'like', '%4567%')->count());
+    }
+
+    public function test_a_guest_of_another_hotel_is_never_reused_nor_changed(): void
+    {
+        $hotelAGuest = Guest::factory()->for($this->hotelA)->create(['phone' => '4441234567', 'email' => null]);
+        $roomB = $this->room(RoomType::factory()->for($this->hotelB)->create(['max_guests' => 4]), 'B1');
+        $conversationB = $this->conversation($this->hotelB);
+
+        $result = $this->runTool($conversationB, 'create_pending_reservation', $this->reservationArguments($roomB, [
+            'guest_phone' => '+52 444 123 4567',
+            'guest_email' => 'huesped@example.com',
+        ]));
+
+        $this->assertTrue($result['ok'], json_encode($result));
+        $reservation = Reservation::query()->firstOrFail();
+        $this->assertNotSame($hotelAGuest->id, $reservation->guest_id);
+        $this->assertSame($this->hotelB->id, $reservation->hotel_id);
+        $this->assertSame($this->hotelB->id, $reservation->guest->hotel_id);
+
+        // The guest of hotel A is untouched, and the one of hotel B is new.
+        $this->assertNull($hotelAGuest->fresh()->email);
+        $this->assertSame('4441234567', $hotelAGuest->fresh()->phone);
+        $this->assertSame(1, Guest::query()->where('hotel_id', $this->hotelA->id)->count());
+        $this->assertSame(1, Guest::query()->where('hotel_id', $this->hotelB->id)->count());
+    }
+
+    public function test_the_email_is_not_matched_across_hotels_either(): void
+    {
+        $hotelAGuest = Guest::factory()->for($this->hotelA)->create(['phone' => null, 'email' => 'huesped@example.com']);
+        $roomB = $this->room(RoomType::factory()->for($this->hotelB)->create(['max_guests' => 4]), 'B1');
+
+        $this->runTool($this->conversation($this->hotelB), 'create_pending_reservation', $this->reservationArguments($roomB, [
+            'guest_phone' => '55 1111 2222',
+            'guest_email' => 'HUESPED@example.com',
+        ]));
+
+        $this->assertNotSame($hotelAGuest->id, Reservation::query()->firstOrFail()->guest_id);
+        $this->assertNull($hotelAGuest->fresh()->phone);
+    }
+
+    public function test_an_invalid_email_is_rejected_without_creating_anything(): void
+    {
+        $result = $this->runTool($this->conversation(), 'create_pending_reservation', $this->reservationArguments($this->room102, ['guest_email' => 'no-es-un-correo']));
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame(0, Reservation::query()->count());
+        $this->assertSame(0, Guest::query()->count());
+    }
+
+    public function test_the_email_is_optional_and_blank_values_are_ignored(): void
+    {
+        $this->runTool($this->conversation(), 'create_pending_reservation', $this->reservationArguments($this->room102, ['guest_email' => '']));
+
+        $guest = Reservation::query()->firstOrFail()->guest;
+        $this->assertNull($guest->email);
+        $this->assertSame('55 1234 5678', $guest->phone);
+    }
+
+    /**
+     * @return array<string, array{?string, ?string}>
+     */
+    public static function phoneNormalization(): array
+    {
+        return [
+            'country code' => ['+52 444 123 4567', '4441234567'],
+            'mobile prefix' => ['5214441234567', '4441234567'],
+            'dashes' => ['444-123-4567', '4441234567'],
+            'parentheses and dots' => ['(444) 123.45.67', '4441234567'],
+            'nine digits' => ['123 456 789', null],
+            'empty' => ['', null],
+            'null' => [null, null],
+        ];
+    }
+
+    #[DataProvider('phoneNormalization')]
+    public function test_phone_numbers_are_normalized_by_their_last_ten_digits(?string $phone, ?string $expected): void
+    {
+        $this->assertSame($expected, Guest::normalizedPhone($phone));
     }
 
     public function test_a_room_that_is_already_booked_cannot_be_reserved_again(): void
@@ -1651,6 +1842,7 @@ class AiReceptionistTest extends TestCase
             'navigate_to_section' => ['navigate_to_section', ['section' => 'dashboard']],
             'send_report_email' => ['send_report_email', ['recipient_email' => 'marta@example.com', 'report_type' => 'low_supplies']],
             'get_portal_help' => ['get_portal_help', ['topic' => 'reservations']],
+            'start_guided_tour' => ['start_guided_tour', ['tour_id' => 'add_guest']],
         ];
     }
 
@@ -2356,5 +2548,206 @@ class AiReceptionistTest extends TestCase
 
             return true;
         });
+    }
+
+    // Internal assistant: guided tours in the panel
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function guidedTours(): array
+    {
+        return [
+            'create_reservation' => ['create_reservation', '/app/reservations'],
+            'add_guest' => ['add_guest', '/app/guests'],
+            'manage_supplies' => ['manage_supplies', '/app/housekeeping?tab=supplies'],
+            'add_room' => ['add_room', '/app/rooms'],
+            'record_expense' => ['record_expense', '/app/expenses'],
+        ];
+    }
+
+    #[DataProvider('guidedTours')]
+    public function test_the_owner_can_start_every_guided_tour(string $tour, string $url): void
+    {
+        $context = new AiToolContext($this->owner);
+
+        $result = app(AiTools::class)->execute($this->conversation(), 'start_guided_tour', json_encode(['tour_id' => $tour]), $context);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame($tour, $result['tour_id']);
+        $this->assertSame($url, $result['url']);
+        $this->assertSame([['type' => 'start_tour', 'tour_id' => $tour, 'url' => $url]], $context->clientActions);
+    }
+
+    public function test_the_widget_receives_the_start_tour_action_and_shows_a_chip(): void
+    {
+        $this->fakeReplies([
+            $this->toolReply('start_guided_tour', ['tour_id' => 'manage_supplies']),
+            $this->textReply('Te muestro cómo usar el semáforo de insumos.'),
+        ]);
+
+        $this->actingAs($this->manager)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '¿Cómo cambio el estado de un insumo?'])
+            ->assertOk()
+            ->assertJsonStructure(['client_actions'])
+            ->assertJsonPath('client_actions', [['type' => 'start_tour', 'tour_id' => 'manage_supplies', 'url' => '/app/housekeeping?tab=supplies']])
+            ->assertJsonPath('conversation.timeline.1.label', 'Inició una guía paso a paso')
+            ->assertJsonPath('conversation.timeline.1.tone', 'success');
+    }
+
+    /**
+     * @return array<string, array{UserRole, string}>
+     */
+    public static function toursWithoutAccess(): array
+    {
+        return [
+            'receptionist records an expense' => [UserRole::Receptionist, 'record_expense'],
+            'receptionist adds a room' => [UserRole::Receptionist, 'add_room'],
+            'housekeeping creates a reservation' => [UserRole::Housekeeping, 'create_reservation'],
+            'housekeeping adds a guest' => [UserRole::Housekeeping, 'add_guest'],
+            'housekeeping adds a room' => [UserRole::Housekeeping, 'add_room'],
+            'housekeeping records an expense' => [UserRole::Housekeeping, 'record_expense'],
+        ];
+    }
+
+    #[DataProvider('toursWithoutAccess')]
+    public function test_a_role_without_access_to_the_section_gets_a_clear_message_and_no_tour(UserRole $role, string $tour): void
+    {
+        $user = User::factory()->for($this->hotelA)->role($role)->create();
+        $context = new AiToolContext($user);
+
+        $result = app(AiTools::class)->execute($this->conversation(), 'start_guided_tour', json_encode(['tour_id' => $tour]), $context);
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame('Tu rol no tiene acceso a esa sección, así que no se puede iniciar la guía.', $result['error']);
+        $this->assertSame([], $context->clientActions);
+    }
+
+    public function test_a_receptionist_asking_for_the_expense_tour_gets_no_client_action_in_the_chat(): void
+    {
+        $this->fakeReplies([
+            $this->toolReply('start_guided_tour', ['tour_id' => 'record_expense']),
+            $this->textReply('Tu rol no tiene acceso a Gastos.'),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '¿Cómo registro un gasto?'])
+            ->assertOk()
+            ->assertJsonPath('client_actions', [])
+            ->assertJsonPath('conversation.timeline.1.label', 'No pudo iniciar la guía')
+            ->assertJsonPath('conversation.timeline.1.tone', 'warning');
+    }
+
+    public function test_the_roles_that_can_do_the_task_can_start_its_tour(): void
+    {
+        $tools = app(AiTools::class);
+        $conversation = $this->conversation();
+        $expectations = [
+            [$this->manager, 'record_expense', true],
+            [$this->manager, 'add_room', true],
+            [$this->receptionist, 'create_reservation', true],
+            [$this->receptionist, 'add_guest', true],
+            [$this->receptionist, 'manage_supplies', true],
+            // The cleaning board and its supplies are open to every role.
+            [$this->housekeeper, 'manage_supplies', true],
+        ];
+
+        foreach ($expectations as [$user, $tour, $allowed]) {
+            $result = $tools->execute($conversation, 'start_guided_tour', json_encode(['tour_id' => $tour]), new AiToolContext($user));
+
+            $this->assertSame($allowed, $result['ok'], "{$user->role->value} / {$tour}");
+        }
+    }
+
+    public function test_tours_only_accept_ids_of_the_list_and_a_member_of_the_conversations_hotel(): void
+    {
+        $tools = app(AiTools::class);
+        $conversation = $this->conversation();
+
+        foreach (['/app/settings', 'settings', '', 'RECORD_EXPENSE', 'https://example.com'] as $tour) {
+            $context = new AiToolContext($this->owner);
+            $this->assertFalse($tools->execute($conversation, 'start_guided_tour', json_encode(['tour_id' => $tour]), $context)['ok'], "tour {$tour}");
+            $this->assertSame([], $context->clientActions);
+        }
+
+        $this->assertFalse($tools->execute($conversation, 'start_guided_tour', '{}', new AiToolContext($this->owner))['ok']);
+        $this->assertFalse($tools->execute($conversation, 'start_guided_tour', json_encode(['tour_id' => 'add_guest']), new AiToolContext(null))['ok']);
+        $this->assertFalse($tools->execute($conversation, 'start_guided_tour', json_encode(['tour_id' => 'add_guest']), new AiToolContext($this->ownerB))['ok']);
+    }
+
+    public function test_a_screen_that_cannot_run_tours_does_not_pretend_to(): void
+    {
+        $context = new AiToolContext($this->owner, canNavigate: false);
+
+        $result = app(AiTools::class)->execute($this->conversation(), 'start_guided_tour', json_encode(['tour_id' => 'add_guest']), $context);
+
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString('guías interactivas', $result['error']);
+        $this->assertSame([], $context->clientActions);
+    }
+
+    public function test_the_tour_tool_is_offered_with_its_strict_enum_and_the_prompt_explains_it(): void
+    {
+        $this->fakeReplies([$this->textReply('Hola')]);
+        $this->sendMessage($this->owner, $this->conversation(), 'Hola');
+
+        Http::assertSent(function (Request $request): bool {
+            $data = $request->data();
+            $tools = collect($data['tools'])->keyBy('function.name');
+
+            $this->assertSame(
+                ['create_reservation', 'add_guest', 'manage_supplies', 'add_room', 'record_expense'],
+                $tools['start_guided_tour']['function']['parameters']['properties']['tour_id']['enum'],
+            );
+            $this->assertStringContainsString('start_guided_tour', $data['messages'][0]['content']);
+
+            return true;
+        });
+    }
+
+    public function test_the_chats_with_guests_never_get_the_tour_tool(): void
+    {
+        $tools = app(AiTools::class);
+
+        foreach ([AiConversationChannel::Whatsapp, AiConversationChannel::Telegram] as $channel) {
+            $conversation = $this->conversation(channel: $channel);
+            $this->assertNotContains('start_guided_tour', $tools->availableTools($conversation), $channel->value);
+
+            $result = $tools->execute($conversation, 'start_guided_tour', json_encode(['tour_id' => 'add_guest']), new AiToolContext($this->owner));
+            $this->assertFalse($result['ok']);
+            $this->assertSame('La herramienta «start_guided_tour» no existe.', $result['error']);
+        }
+
+        $internalTelegram = $this->conversation(channel: AiConversationChannel::Telegram);
+        $internalTelegram->forceFill(['external_id' => AiConversation::TELEGRAM_STAFF_PREFIX.'12345'])->save();
+        $this->assertTrue($internalTelegram->isInternal());
+        $this->assertNotContains('start_guided_tour', $tools->availableTools($internalTelegram));
+        $this->assertNotContains('navigate_to_section', $tools->availableTools($internalTelegram));
+        $this->assertContains('start_guided_tour', $tools->availableTools($this->conversation()));
+    }
+
+    public function test_every_tour_of_the_browser_matches_the_server_and_points_at_real_elements(): void
+    {
+        $registry = (string) file_get_contents(resource_path('js/tours/guidedTours.js'));
+        $tours = app(AiGuidedTours::class);
+
+        // Same tour ids in the browser and in the server.
+        preg_match_all('/^    ([a-z_]+): \{\n        url: \'([^\']+)\'/m', $registry, $matches, PREG_SET_ORDER);
+        $this->assertSame($tours->ids(), array_column($matches, 1));
+
+        // Each tour runs on the page the server opens for it.
+        foreach ($matches as [, $id, $url]) {
+            $this->assertSame($url, $tours->url($id), $id);
+        }
+
+        // Every element a step points at is marked in a page of the panel.
+        preg_match_all('/selector: \'\[data-tour="([a-z-]+)"\]\'/', $registry, $selectors);
+        $this->assertCount(9, $selectors[1]);
+        $pages = collect(glob(resource_path('js/Pages/App/*/Index.vue')))->map(fn (string $path): string => (string) file_get_contents($path))->implode("\n");
+
+        foreach ($selectors[1] as $name) {
+            // Either a plain attribute or a bound one (`:data-tour="index === 0 ? 'name' : undefined"`).
+            $this->assertMatchesRegularExpression('/data-tour="'.$name.'"|:data-tour="[^"]*\''.$name.'\'/', $pages, $name);
+        }
     }
 }

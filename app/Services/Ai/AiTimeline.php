@@ -87,6 +87,9 @@ class AiTimeline
             AiTools::NAVIGATE_TO_SECTION => $ok
                 ? [__('ai.timeline.navigated', ['section' => $result['label'] ?? '']), 'success', 'mdi-check-circle-outline']
                 : [__('ai.timeline.navigation_error'), 'warning', 'mdi-alert-outline'],
+            AiTools::START_GUIDED_TOUR => $ok
+                ? [__('ai.timeline.tour_started'), 'success', 'mdi-check-circle-outline']
+                : [__('ai.timeline.tour_error'), 'warning', 'mdi-alert-outline'],
             AiTools::GET_PORTAL_HELP => $ok
                 ? [__('ai.timeline.portal_help'), 'success', 'mdi-check-circle-outline']
                 : [__('ai.timeline.portal_help_error'), 'warning', 'mdi-alert-outline'],

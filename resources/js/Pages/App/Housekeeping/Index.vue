@@ -592,7 +592,14 @@ function confirmDeleteSupply() {
                     >
                         Enviar lista de compras por WhatsApp
                     </v-btn>
-                    <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreateSupply">
+                    <v-btn
+                        data-tour="btn-new-supply"
+                        color="primary"
+                        variant="flat"
+                        size="large"
+                        prepend-icon="mdi-plus"
+                        @click="openCreateSupply"
+                    >
                         Nuevo insumo
                     </v-btn>
                 </div>
@@ -611,7 +618,7 @@ function confirmDeleteSupply() {
             </v-card>
 
             <v-row v-else>
-                <v-col v-for="supply in visibleSupplies" :key="supply.id" cols="12" md="6" xl="4">
+                <v-col v-for="(supply, index) in visibleSupplies" :key="supply.id" cols="12" md="6" xl="4">
                     <v-card
                         class="supply-card h-100 d-flex flex-column"
                         :class="{ 'supply-card--inactive': !supply.is_active }"
@@ -667,7 +674,12 @@ function confirmDeleteSupply() {
                         <v-spacer />
 
                         <v-card-actions class="flex-column align-stretch ga-3 pa-5 pt-2">
-                            <div class="status-buttons" role="group" :aria-label="`Estado de ${supply.name}`">
+                            <div
+                                class="status-buttons"
+                                role="group"
+                                :aria-label="`Estado de ${supply.name}`"
+                                :data-tour="index === 0 ? 'supplies-list' : undefined"
+                            >
                                 <v-btn
                                     v-for="status in supplyStatuses"
                                     :key="status.value"

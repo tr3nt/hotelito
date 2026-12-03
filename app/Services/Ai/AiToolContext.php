@@ -15,9 +15,10 @@ use App\Models\User;
 class AiToolContext
 {
     /**
-     * Instructions for the browser (e.g. `navigate`) produced by the tools of this message.
+     * Instructions for the browser produced by the tools of this message: `navigate` (url, label) and
+     * `start_tour` (tour_id, url).
      *
-     * @var list<array{type: string, url: string, label: string}>
+     * @var list<array<string, string>>
      */
     public array $clientActions = [];
 
