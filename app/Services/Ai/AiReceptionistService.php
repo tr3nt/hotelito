@@ -31,6 +31,7 @@ class AiReceptionistService
         private OpenRouterClient $client,
         private AiTools $tools,
         private AiSystemPrompt $systemPrompt,
+        private AiGuidedTours $tours,
     ) {}
 
     /**
@@ -94,6 +95,8 @@ class AiReceptionistService
                         'content' => filled($reply['content']) ? $reply['content'] : $this->fallbackReply($conversation),
                     ]);
 
+                    $this->startTourTheModelSkipped($conversation, $text, $context);
+
                     return new AiReply($message, $context->clientActions);
                 }
 
@@ -130,6 +133,39 @@ class AiReceptionistService
 
         // Unreachable: the last round always returns above.
         throw OpenRouterException::invalidResponse();
+    }
+
+    /**
+     * The team asked how to do one of the tasks that have a guided tour, and the model only wrote the steps: start the
+     * tour anyway, so the answer is always followed by the pointers on screen. It is recorded like any other tool use
+     * (so the chat shows its chip) and follows the same permission rules; a role without access just gets the text.
+     */
+    private function startTourTheModelSkipped(AiConversation $conversation, string $text, AiToolContext $context): void
+    {
+        $alreadyStarted = collect($context->clientActions)->contains(fn (array $action): bool => $action['type'] === 'start_tour');
+        $tour = $conversation->isInternal() && ! $alreadyStarted ? $this->tours->forMessage($text) : null;
+
+        if ($tour === null) {
+            return;
+        }
+
+        $arguments = json_encode(['tour_id' => $tour]);
+        $result = $this->tools->execute($conversation, AiTools::START_GUIDED_TOUR, $arguments, $context);
+
+        if (($result['ok'] ?? false) !== true) {
+            return;
+        }
+
+        $callId = 'auto_tour_'.$conversation->id.'_'.now()->timestamp;
+        $conversation->addMessage(AiMessageRole::Assistant, [
+            'content' => null,
+            'tool_calls' => [['id' => $callId, 'type' => 'function', 'function' => ['name' => AiTools::START_GUIDED_TOUR, 'arguments' => $arguments]]],
+        ]);
+        $conversation->addMessage(AiMessageRole::Tool, [
+            'content' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'tool_call_id' => $callId,
+            'tool_name' => AiTools::START_GUIDED_TOUR,
+        ]);
     }
 
     private function fallbackReply(AiConversation $conversation): string

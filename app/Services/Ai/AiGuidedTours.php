@@ -6,6 +6,7 @@ namespace App\Services\Ai;
 
 use App\Enums\Permission;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 /**
  * The step-by-step tours the AI assistant can start in the browser (their steps live in `resources/js/tours/guidedTours.js`).
@@ -29,7 +30,67 @@ class AiGuidedTours
         'record_expense' => ['section' => 'expenses', 'permissions' => []],
     ];
 
+    /**
+     * Portal guide topic => the tour that shows its main task on screen.
+     *
+     * @var array<string, string>
+     */
+    private const TOPIC_TOURS = [
+        'reservations' => 'create_reservation',
+        'guests' => 'add_guest',
+        'housekeeping_and_supplies' => 'manage_supplies',
+        'rooms' => 'add_room',
+        'expenses_and_balance' => 'record_expense',
+    ];
+
     public function __construct(private AiNavigation $navigation) {}
+
+    /**
+     * The tour a message asks for when it is a "how do I…" question about one of the tasks that have a tour
+     * («¿cómo agrego un huésped?», «guía para registrar un gasto»). Null for anything else: orders like
+     * «crea una reserva para Ana» and questions about other tasks never start a tour.
+     *
+     * The assistant normally starts the tour itself; this is the safety net for when the model only writes the steps.
+     */
+    public function forMessage(string $message): ?string
+    {
+        $text = Str::of(Str::ascii($message))->lower()->replaceMatches('/[^a-z0-9\s]+/', ' ')->squish()->toString();
+
+        if (preg_match('/\b(?:como|pasos|paso a paso|guia|guiame|tutorial|ensen\w*|muestr\w*|explic\w*|donde|que hago|que debo)\b/', $text) !== 1) {
+            return null;
+        }
+
+        // What the person does, then the thing they do it to, with the small words people put between them.
+        $between = '(?:(?:a|al|de|un|una|unos|el|la|los|las|mi|otro|otra|nuevo|nueva)\s+)*';
+        $task = fn (string $verbs, string $object): bool => preg_match('/\b(?:'.$verbs.')\w*\s+'.$between.$object.'/', $text) === 1;
+
+        return match (true) {
+            $task('agreg|anad|anot|registr|captur|cre|ingres|hag|hac|nuev', 'gasto') => 'record_expense',
+            $task('agreg|anad|registr|cre|hag|hac|nuev|captur', 'habitacion') => 'add_room',
+            $task('agreg|anad|registr|cre|nuev|captur|alta', 'huesped') => 'add_guest',
+            $task('agreg|anad|registr|cre|hag|hac|nuev|captur|apart', 'reserv') => 'create_reservation',
+            // The supplies tour is about the traffic light and the catalog, not about reports or the shopping list.
+            preg_match('/\b(?:insumos?|semaforo)\b/', $text) === 1
+                && preg_match('/\b(?:correo|reporte|lista de compras?|whatsapp|alertas?)\b/', $text) !== 1 => 'manage_supplies',
+            default => null,
+        };
+    }
+
+    /**
+     * The tour that goes with a topic of the portal guide, if it has one.
+     */
+    public function forTopic(string $topic): ?string
+    {
+        return self::TOPIC_TOURS[$topic] ?? null;
+    }
+
+    /**
+     * What the tour teaches, in words for the model (es-MX), e.g. "dar de alta un huésped".
+     */
+    public function task(string $tour): string
+    {
+        return __('ai.tours.'.$tour);
+    }
 
     /**
      * The ids the model can ask for.

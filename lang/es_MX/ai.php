@@ -39,6 +39,7 @@ return [
         'reservation_pending' => 'Reserva pendiente de confirmación por el hotel. Todavía no tiene pagos registrados.',
         'unknown_topic' => 'La guía no tiene el tema «:topic». Elige uno del índice.',
         'portal_guide_unavailable' => 'La guía del portal no está disponible en este momento. Avisa que no pudiste consultarla y ofrece abrir la sección correspondiente.',
+        'portal_help_tour_hint' => 'IMPORTANTE: si la persona preguntó cómo :task, después de explicar los pasos llama a start_guided_tour con tour_id=:tour para señalarle los botones en pantalla (la sección se abre sola). Si solo preguntó por permisos o algo distinto, no la inicies.',
         'portal_help_hint' => 'Explica los pasos con tus palabras, numerados y con los nombres exactos de la guía. Aclara si el rol de la persona no puede hacerlo y ofrece abrir la sección con navigate_to_section.',
         'tour_started' => 'La guía paso a paso de «:section» se inicia en la pantalla del usuario y la sección se abre sola. Dile en una frase corta qué verá y que puede cerrarla cuando quiera.',
         'tour_forbidden' => 'Tu rol no tiene acceso a esa sección, así que no se puede iniciar la guía.',
@@ -75,6 +76,13 @@ return [
         ],
     ],
 
+    'tours' => [
+        'create_reservation' => 'crear una reserva',
+        'add_guest' => 'dar de alta un huésped',
+        'manage_supplies' => 'agregar un insumo o cambiar su estado (semáforo)',
+        'add_room' => 'crear una habitación',
+        'record_expense' => 'registrar un gasto',
+    ],
     'sections' => [
         'dashboard' => 'Inicio',
         'reservations' => 'Reservas',

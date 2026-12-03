@@ -369,7 +369,7 @@ class AiTools
                 self::HANDOFF_TO_HUMAN => $this->handoffToHuman($conversation),
                 self::NAVIGATE_TO_SECTION => $this->navigateToSection($conversation, $arguments, $context),
                 self::SEND_REPORT_EMAIL => $this->sendReportEmail($conversation, $arguments, $context),
-                self::GET_PORTAL_HELP => $this->getPortalHelp($arguments),
+                self::GET_PORTAL_HELP => $this->getPortalHelp($conversation, $arguments, $context),
                 self::START_GUIDED_TOUR => $this->startGuidedTour($conversation, $arguments, $context),
                 default => $this->failure(__('ai.tool.unknown_tool', ['tool' => $name])),
             };
@@ -579,7 +579,7 @@ class AiTools
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    private function getPortalHelp(array $arguments): array
+    private function getPortalHelp(AiConversation $conversation, array $arguments, AiToolContext $context): array
     {
         $data = $this->validate($arguments, ['topic' => ['required', 'string']]);
         $topic = trim($data['topic']);
@@ -595,12 +595,41 @@ class AiTools
             return $this->failure(__('ai.tool.portal_guide_unavailable'));
         }
 
+        $message = __('ai.tool.portal_help_hint');
+
+        // When the topic has a guided tour the person can use, the model is told to start it right after explaining.
+        $tour = $this->tourToOffer($conversation, $topic, $context);
+
+        if ($tour !== null) {
+            $message .= ' '.__('ai.tool.portal_help_tour_hint', ['task' => $this->tours->task($tour), 'tour' => $tour]);
+        }
+
         return [
             'ok' => true,
             'topic' => $topic,
             'guide' => $guide,
-            'message' => __('ai.tool.portal_help_hint'),
+            'message' => $message,
+            ...($tour === null ? [] : ['guided_tour' => $tour]),
         ];
+    }
+
+    /**
+     * The guided tour that goes with a guide topic, only when this chat can run it and the person's role can use it.
+     */
+    private function tourToOffer(AiConversation $conversation, string $topic, AiToolContext $context): ?string
+    {
+        $tour = $this->tours->forTopic($topic);
+        $user = $context->user;
+
+        if ($tour === null || ! $context->canNavigate || $user === null || (int) $user->hotel_id !== (int) $conversation->hotel_id) {
+            return null;
+        }
+
+        if (! in_array(self::START_GUIDED_TOUR, $this->availableTools($conversation), true) || ! $this->tours->canStart($user, $tour)) {
+            return null;
+        }
+
+        return $tour;
     }
 
     /**

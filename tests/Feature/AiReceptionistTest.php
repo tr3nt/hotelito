@@ -2750,4 +2750,176 @@ class AiReceptionistTest extends TestCase
             $this->assertMatchesRegularExpression('/data-tour="'.$name.'"|:data-tour="[^"]*\''.$name.'\'/', $pages, $name);
         }
     }
+
+    public function test_the_portal_guide_tells_the_model_to_start_the_tour_that_matches_the_topic(): void
+    {
+        $result = $this->runToolAs($this->receptionist, $this->conversation(), 'get_portal_help', ['topic' => 'guests']);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('add_guest', $result['guided_tour']);
+        $this->assertStringContainsString('dar de alta un huésped', $result['message']);
+        $this->assertStringContainsString('start_guided_tour con tour_id=add_guest', $result['message']);
+    }
+
+    public function test_the_guide_does_not_offer_a_tour_the_role_cannot_use_or_the_topic_does_not_have(): void
+    {
+        $conversation = $this->conversation();
+
+        // A receptionist cannot create rooms; settings has no tour; housekeeping staff cannot open the guests section.
+        foreach ([[$this->receptionist, 'rooms'], [$this->receptionist, 'settings'], [$this->receptionist, 'expenses_and_balance'], [$this->housekeeper, 'guests']] as [$user, $topic]) {
+            $result = $this->runToolAs($user, $conversation, 'get_portal_help', ['topic' => $topic]);
+
+            $this->assertTrue($result['ok'], $topic);
+            $this->assertArrayNotHasKey('guided_tour', $result, "{$user->role->value} / {$topic}");
+            $this->assertStringNotContainsString('start_guided_tour', $result['message']);
+        }
+
+        // Owners and managers do get the tours of their sections.
+        $this->assertSame('record_expense', $this->runToolAs($this->manager, $conversation, 'get_portal_help', ['topic' => 'expenses_and_balance'])['guided_tour']);
+        $this->assertSame('manage_supplies', $this->runToolAs($this->housekeeper, $conversation, 'get_portal_help', ['topic' => 'housekeeping_and_supplies'])['guided_tour']);
+    }
+
+    public function test_a_chat_that_cannot_run_tours_never_hears_about_them_in_the_guide(): void
+    {
+        $telegram = $this->conversation(channel: AiConversationChannel::Telegram);
+        $telegram->forceFill(['external_id' => AiConversation::TELEGRAM_STAFF_PREFIX.'12345'])->save();
+
+        $inChat = $this->runToolAs($this->owner, $telegram, 'get_portal_help', ['topic' => 'guests']);
+        $withoutScreen = $this->runToolAs($this->owner, $this->conversation(), 'get_portal_help', ['topic' => 'guests'], canNavigate: false);
+
+        foreach ([$inChat, $withoutScreen] as $result) {
+            $this->assertTrue($result['ok']);
+            $this->assertArrayNotHasKey('guided_tour', $result);
+            $this->assertStringNotContainsString('start_guided_tour', $result['message']);
+        }
+    }
+
+    public function test_asking_how_to_add_a_guest_reads_the_guide_and_then_starts_the_tour(): void
+    {
+        $this->fakeReplies([
+            $this->toolReply('get_portal_help', ['topic' => 'guests']),
+            $this->toolReply('start_guided_tour', ['tour_id' => 'add_guest'], 'call_2'),
+            $this->textReply('1. Ve a Huéspedes. 2. Pulsa Nuevo huésped. Te lo muestro en pantalla.'),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '¿Cómo agrego un huésped?'])
+            ->assertOk()
+            ->assertJsonPath('client_actions', [['type' => 'start_tour', 'tour_id' => 'add_guest', 'url' => '/app/guests']])
+            ->assertJsonPath('conversation.timeline.1.label', 'Consultó la guía del portal')
+            ->assertJsonPath('conversation.timeline.2.label', 'Inició una guía paso a paso');
+
+        // The model was told, with the text of the guide, which tour to start.
+        $requests = Http::recorded();
+        $tool = collect($requests[1][0]->data()['messages'])->firstWhere('role', 'tool');
+        $this->assertStringContainsString('start_guided_tour con tour_id=add_guest', json_decode($tool['content'], true)['message']);
+        $this->assertStringContainsString('DEBES iniciar también la guía en pantalla', $requests[0][0]->data()['messages'][0]['content']);
+    }
+
+    /**
+     * @return array<string, array{string, ?string}>
+     */
+    public static function howToMessages(): array
+    {
+        return [
+            'add guest' => ['¿Cómo agrego un huésped?', 'add_guest'],
+            'add guest, other words' => ['como doy de alta a un huesped nuevo', 'add_guest'],
+            'guide for a guest' => ['guía para agregar un huésped', 'add_guest'],
+            'step by step reservation' => ['Paso a paso para crear una reserva', 'create_reservation'],
+            'make a reservation' => ['¿Cómo hago una reserva?', 'create_reservation'],
+            'record an expense' => ['¿Cómo registro un gasto?', 'record_expense'],
+            'where to add a room' => ['¿Dónde agrego una habitación nueva?', 'add_room'],
+            'change a supply' => ['¿Cómo cambio el estado de un insumo?', 'manage_supplies'],
+            'traffic light' => ['Enséñame a usar el semáforo de insumos', 'manage_supplies'],
+            // Orders and other tasks never start a tour.
+            'an order, not a question' => ['Crea una reserva para Ana del 5 al 7 de diciembre', null],
+            'check-in of a reservation' => ['¿Cómo hago el check-in de una reserva?', null],
+            'cancel a reservation' => ['¿Cómo cancelo una reserva?', null],
+            'mark a room clean' => ['¿Cómo marco una habitación como limpia?', null],
+            'status of the rooms' => ['¿Cómo están las habitaciones hoy?', null],
+            'supplies report by email' => ['¿Cómo envío el reporte de insumos por correo?', null],
+            'a plain question' => ['¿Cuántos huéspedes hay hoy?', null],
+            'a payment' => ['¿Cómo registro un pago?', null],
+            'a season' => ['¿Cómo agrego una temporada?', null],
+        ];
+    }
+
+    #[DataProvider('howToMessages')]
+    public function test_only_how_to_questions_about_the_five_tasks_match_a_tour(string $message, ?string $expected): void
+    {
+        $this->assertSame($expected, app(AiGuidedTours::class)->forMessage($message), $message);
+    }
+
+    public function test_when_the_model_only_writes_the_steps_the_tour_starts_anyway(): void
+    {
+        $this->fakeReplies([$this->textReply('1. Ve a Huéspedes. 2. Pulsa Nuevo huésped.'), $this->textReply('Con gusto.')]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '¿Cómo agrego un huésped?'])
+            ->assertOk()
+            ->assertJsonPath('client_actions', [['type' => 'start_tour', 'tour_id' => 'add_guest', 'url' => '/app/guests']])
+            // The steps first, then the chip of the tour.
+            ->assertJsonPath('conversation.timeline.1.content', '1. Ve a Huéspedes. 2. Pulsa Nuevo huésped.')
+            ->assertJsonPath('conversation.timeline.2.type', 'action')
+            ->assertJsonPath('conversation.timeline.2.label', 'Inició una guía paso a paso')
+            ->assertJsonCount(3, 'conversation.timeline');
+
+        // The next message of the conversation still builds a valid history for the model.
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Gracias'])
+            ->assertOk()
+            ->assertJsonPath('client_actions', []);
+    }
+
+    public function test_the_tour_is_not_started_twice_when_the_model_already_started_it(): void
+    {
+        $this->fakeReplies([
+            $this->toolReply('start_guided_tour', ['tour_id' => 'add_guest']),
+            $this->textReply('Te muestro cómo.'),
+        ]);
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '¿Cómo agrego un huésped?'])
+            ->assertOk()
+            ->assertJsonCount(1, 'client_actions');
+
+        $this->assertSame(1, AiMessage::query()->where('tool_name', 'start_guided_tour')->count());
+    }
+
+    public function test_the_safety_net_respects_the_role_and_does_not_start_for_other_messages(): void
+    {
+        $this->fakeReplies([
+            $this->textReply('Tu rol no tiene acceso a Gastos.'),
+            $this->textReply('Aquí tienes la reserva.'),
+        ]);
+
+        // A receptionist has no access to expenses: only the text, no tour and no error chip.
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => '¿Cómo registro un gasto?'])
+            ->assertOk()
+            ->assertJsonPath('client_actions', [])
+            ->assertJsonCount(2, 'conversation.timeline');
+
+        $this->actingAs($this->receptionist)
+            ->postJson(route('app.ai-receptionist.widget.messages.store'), ['content' => 'Crea una reserva para Ana del 5 al 7 de diciembre'])
+            ->assertOk()
+            ->assertJsonPath('client_actions', []);
+
+        $this->assertSame(0, AiMessage::query()->where('tool_name', 'start_guided_tour')->count());
+    }
+
+    public function test_the_safety_net_never_runs_in_chats_without_a_screen(): void
+    {
+        $this->fakeReplies([$this->textReply('1. Ve a Huéspedes.'), $this->textReply('1. Ve a Huéspedes.')]);
+        $service = app(AiReceptionistService::class);
+
+        $withoutScreen = $service->reply($this->conversation(), '¿Cómo agrego un huésped?', user: $this->owner, canNavigate: false);
+        $telegram = $this->conversation(channel: AiConversationChannel::Telegram);
+        $telegram->forceFill(['external_id' => AiConversation::TELEGRAM_STAFF_PREFIX.'12345'])->save();
+        $inTelegram = $service->reply($telegram, '¿Cómo agrego un huésped?', user: $this->owner, canNavigate: false);
+
+        $this->assertSame([], $withoutScreen->clientActions);
+        $this->assertSame([], $inTelegram->clientActions);
+        $this->assertSame(0, AiMessage::query()->where('role', AiMessageRole::Tool)->count());
+    }
 }
