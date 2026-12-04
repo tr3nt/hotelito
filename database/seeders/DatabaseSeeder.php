@@ -18,6 +18,8 @@ use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
 use App\Enums\SeasonalRateType;
+use App\Enums\SpaceBookingStatus;
+use App\Enums\SpacePricingType;
 use App\Enums\StaffPaymentType;
 use App\Enums\SubscriptionPlan;
 use App\Enums\SupplyCategory;
@@ -31,6 +33,10 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\SeasonalRate;
+use App\Models\Space;
+use App\Models\SpaceBooking;
+use App\Models\SpaceBookingPayment;
+use App\Models\SpaceType;
 use App\Models\Supply;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -114,6 +120,8 @@ class DatabaseSeeder extends Seeder
         $this->seedCasaExpenses($casa);
         $this->seedPosadaSupplies($posada);
         $this->seedCasaSupplies($casa);
+        // Only the Posada rents spaces for events: Casa Bugambilia shows how a hotel without spaces looks (no Eventos).
+        $this->seedPosadaSpaces($posada);
     }
 
     /**
@@ -773,6 +781,79 @@ class DatabaseSeeder extends Seeder
             [13, ExpenseCategory::Utilities, PaymentMethod::Cash, 980.00, 'Agua purificada y garrafones', null],
             [15, ExpenseCategory::Other, PaymentMethod::Cash, 1100.00, 'Flores y decoración de la recepción', null],
         ]);
+    }
+
+    /**
+     * Three spaces and four events around today: one already held and paid, a lunch paid in full,
+     * a wedding with a deposit and a quinceañera still pending.
+     */
+    private function seedPosadaSpaces(Hotel $hotel): void
+    {
+        if (SpaceType::query()->where('hotel_id', $hotel->id)->exists()) {
+            return;
+        }
+
+        $today = CarbonImmutable::now($hotel->fresh()->timezone)->startOfDay();
+        $owner = User::query()->where('email', 'maria@posadalosarcos.mx')->firstOrFail();
+        $receptionist = User::query()->where('email', 'diego@posadalosarcos.mx')->firstOrFail();
+
+        $types = [];
+
+        foreach ([['Salón de fiestas', 'Salones techados con mobiliario incluido.'], ['Jardín', 'Espacios al aire libre con vista a la plaza.'], ['Restaurante', 'Comidas privadas y reuniones.']] as [$name, $description]) {
+            $type = new SpaceType(['name' => $name, 'description' => $description, 'is_active' => true]);
+            $type->hotel_id = $hotel->id;
+            $type->save();
+            $types[$name] = $type;
+        }
+
+        $spaces = [];
+
+        foreach ([
+            ['Salón Los Arcos', 'Salón de fiestas', 120, SpacePricingType::PerEvent, 18000.00],
+            ['Jardín del Cantero', 'Jardín', 200, SpacePricingType::PerEvent, 25000.00],
+            ['Restaurante La Plaza', 'Restaurante', 40, SpacePricingType::PerHour, 1500.00],
+        ] as [$name, $type, $capacity, $pricing, $price]) {
+            $space = new Space(['space_type_id' => $types[$type]->id, 'name' => $name, 'capacity' => $capacity, 'pricing_type' => $pricing, 'base_price' => $price, 'is_active' => true]);
+            $space->hotel_id = $hotel->id;
+            $space->save();
+            $spaces[$name] = $space;
+        }
+
+        // [space, day offset, start, end, event, client, phone, guests, total, status, payments as [days ago, method, amount]]
+        foreach ([
+            ['Salón Los Arcos', -6, '12:00', '18:00', 'Bautizo de Mateo', 'Familia Ortega', '444 555 0101', 70, 12000.00, SpaceBookingStatus::Completed, [[14, PaymentMethod::Transfer, 6000.00], [2, PaymentMethod::Cash, 6000.00]]],
+            ['Restaurante La Plaza', 3, '13:00', '17:00', 'Comida de empresa Minera del Centro', 'Minera del Centro', '444 555 0102', 25, 6000.00, SpaceBookingStatus::Confirmed, [[1, PaymentMethod::Card, 6000.00]]],
+            ['Jardín del Cantero', 10, '14:00', '23:00', 'Boda Familia López', 'Familia López', '444 555 0103', 150, 25000.00, SpaceBookingStatus::Confirmed, [[5, PaymentMethod::Transfer, 10000.00]]],
+            ['Salón Los Arcos', 24, '18:00', '23:30', 'XV años de Valeria', 'Sra. Patricia Medina', '444 555 0104', 100, 18000.00, SpaceBookingStatus::Pending, [[0, PaymentMethod::Cash, 3000.00]]],
+        ] as [$spaceName, $offset, $start, $end, $event, $client, $phone, $guests, $total, $status, $payments]) {
+            $booking = new SpaceBooking([
+                'space_id' => $spaces[$spaceName]->id,
+                'client_name' => $client,
+                'client_phone' => $phone,
+                'event_name' => $event,
+                'event_date' => $today->addDays($offset)->toDateString(),
+                'start_time' => $start.':00',
+                'end_time' => $end.':00',
+                'guests_count' => $guests,
+                'total_amount' => $total,
+            ]);
+            $booking->hotel_id = $hotel->id;
+            $booking->status = $status;
+            $booking->created_by = $owner->id;
+            $booking->save();
+
+            foreach ($payments as [$daysAgo, $method, $amount]) {
+                $payment = new SpaceBookingPayment([
+                    'space_booking_id' => $booking->id,
+                    'method' => $method,
+                    'amount' => $amount,
+                    'paid_at' => $today->subDays($daysAgo)->setTime(12, 0)->setTimezone(config('app.timezone')),
+                ]);
+                $payment->hotel_id = $hotel->id;
+                $payment->received_by = $receptionist->id;
+                $payment->save();
+            }
+        }
     }
 
     /**

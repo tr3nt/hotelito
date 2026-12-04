@@ -71,9 +71,27 @@ function applyCustomRange() {
 
 const profit = computed(() => props.balance.net_profit);
 const hasMovements = computed(
-    () => props.balance.income.collected > 0 || props.balance.income.refunded > 0 || props.balance.staff.total > 0 || props.balance.expenses.total > 0,
+    () => props.balance.income.collected > 0
+        || props.balance.income.refunded > 0
+        || props.balance.events.collected > 0
+        || props.balance.staff.total > 0
+        || props.balance.expenses.total > 0,
 );
 
+// Events only show up for hotels that have spaces to rent (or that collected something for an event in the period).
+const eventsKpi = computed(() => (props.balance.events.visible
+    ? [{
+        key: 'events',
+        title: 'Ingresos por eventos',
+        value: props.balance.events.collected,
+        detail: props.balance.events.payments === 0
+            ? 'Sin pagos de eventos en el periodo'
+            : `${props.balance.events.payments} ${props.balance.events.payments === 1 ? 'pago recibido' : 'pagos recibidos'}`,
+        icon: 'mdi-party-popper',
+        color: 'secondary',
+        variant: 'flat',
+    }]
+    : []));
 const kpis = computed(() => [
     {
         key: 'income',
@@ -84,6 +102,7 @@ const kpis = computed(() => [
         color: 'success',
         variant: 'flat',
     },
+    ...eventsKpi.value,
     {
         key: 'staff',
         title: 'Pagos de personal',

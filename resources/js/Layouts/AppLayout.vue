@@ -48,6 +48,15 @@ const navItems = computed(() => [
         visible: can.value.access_front_desk === true,
     },
     {
+        // Events only show up once the hotel has registered a space to rent.
+        title: 'Eventos',
+        icon: 'mdi-party-popper',
+        href: '/app/space-bookings',
+        active: page.url.startsWith('/app/space-bookings'),
+        soon: false,
+        visible: can.value.access_front_desk === true && hotel.value?.has_spaces === true,
+    },
+    {
         title: 'Huéspedes',
         icon: 'mdi-account-group-outline',
         href: '/app/guests',
@@ -70,6 +79,22 @@ const navItems = computed(() => [
         active: page.url.startsWith('/app/ai-receptionist'),
         soon: false,
         visible: can.value.access_front_desk === true,
+    },
+    {
+        title: 'Espacios',
+        icon: 'mdi-sofa-outline',
+        href: '/app/spaces',
+        active: page.url.startsWith('/app/spaces'),
+        soon: false,
+        visible: can.value.manage_rooms === true,
+    },
+    {
+        title: 'Tipos de espacio',
+        icon: 'mdi-shape-outline',
+        href: '/app/space-types',
+        active: page.url.startsWith('/app/space-types'),
+        soon: false,
+        visible: can.value.manage_rooms === true,
     },
     {
         title: 'Personal',

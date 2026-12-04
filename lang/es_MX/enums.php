@@ -118,4 +118,20 @@ return [
         'rooms_status' => 'Estado de las habitaciones',
         'monthly_balance' => 'Balance del mes',
     ],
+    'space_pricing_type' => [
+        'per_event' => 'Por evento',
+        'per_hour' => 'Por hora',
+        'per_day' => 'Por día',
+    ],
+    'space_pricing_unit' => [
+        'per_event' => 'por evento',
+        'per_hour' => 'por hora',
+        'per_day' => 'por día',
+    ],
+    'space_booking_status' => [
+        'pending' => 'Pendiente',
+        'confirmed' => 'Confirmado',
+        'completed' => 'Completado',
+        'cancelled' => 'Cancelado',
+    ],
 ];

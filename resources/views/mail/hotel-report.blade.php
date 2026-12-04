@@ -77,6 +77,9 @@
 - {{ $t('monthly_balance.income', ['amount' => $money($data['income']['collected'])]) }}
 - {{ $t('monthly_balance.refunds', ['amount' => $money($data['income']['refunded'])]) }}
 - {{ $t('monthly_balance.net_income', ['amount' => $money($data['income']['net'])]) }}
+@if ($data['events']['visible'])
+- {{ $t('monthly_balance.events', ['amount' => $money($data['events']['collected'])]) }}
+@endif
 - {{ $t('monthly_balance.staff', ['amount' => $money($data['staff']['total'])]) }}
 - {{ $t('monthly_balance.expenses', ['amount' => $money($data['expenses']['total'])]) }}
 - **{{ $t('monthly_balance.net_profit', ['amount' => $money($data['net_profit'])]) }}**

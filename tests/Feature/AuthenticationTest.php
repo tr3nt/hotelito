@@ -91,7 +91,7 @@ class AuthenticationTest extends TestCase
                 ->missing('auth.user.remember_token')
                 ->missing('auth.user.hotel_id')
                 ->has('auth.user', 6)
-                ->has('auth.hotel', 8));
+                ->has('auth.hotel', 9));
     }
 
     public function test_login_fails_with_a_wrong_password(): void

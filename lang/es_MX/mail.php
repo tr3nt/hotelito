@@ -45,6 +45,7 @@ return [
             'income' => 'Ingresos cobrados: :amount',
             'refunds' => 'Reembolsos: :amount',
             'net_income' => 'Ingresos netos: :amount',
+            'events' => 'Ingresos por eventos: :amount',
             'staff' => 'Pagos al personal: :amount',
             'expenses' => 'Gastos operativos: :amount',
             'net_profit' => 'Utilidad estimada: :amount',

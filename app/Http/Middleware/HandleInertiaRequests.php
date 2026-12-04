@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Enums\Permission;
+use App\Models\Space;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -87,6 +88,8 @@ class HandleInertiaRequests extends Middleware
                 'timezone' => $hotel->timezone,
                 'check_in_time' => $hotel->check_in_time,
                 'check_out_time' => $hotel->check_out_time,
+                // Events only show up once the hotel has registered a space to rent.
+                'has_spaces' => Space::query()->exists(),
             ],
         ];
     }

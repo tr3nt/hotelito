@@ -18,6 +18,10 @@ use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
 use App\Http\Controllers\App\RoomTypeController;
 use App\Http\Controllers\App\SeasonalRateController;
+use App\Http\Controllers\App\SpaceBookingController;
+use App\Http\Controllers\App\SpaceBookingPaymentController;
+use App\Http\Controllers\App\SpaceController;
+use App\Http\Controllers\App\SpaceTypeController;
 use App\Http\Controllers\App\StaffController;
 use App\Http\Controllers\App\StaffPaymentController;
 use App\Http\Controllers\App\SupplyController;
@@ -110,6 +114,22 @@ Route::prefix('app')
                     ->only(['store', 'update', 'destroy']);
             });
 
+            // Spaces for events and their types: the catalog is for who manages rooms (owners and managers).
+            Route::middleware('can:manage_rooms')->group(function () {
+                Route::resource('space-types', SpaceTypeController::class)
+                    ->only(['index', 'store', 'update', 'destroy'])
+                    ->parameters(['space-types' => 'spaceType']);
+                Route::resource('spaces', SpaceController::class)
+                    ->only(['index', 'store', 'update', 'destroy']);
+            });
+            // Events in those spaces: front-desk work, open to every role that can access it.
+            Route::patch('/space-bookings/{spaceBooking}/status', [SpaceBookingController::class, 'updateStatus'])
+                ->name('space-bookings.status.update');
+            Route::post('/space-bookings/{spaceBooking}/payments', [SpaceBookingPaymentController::class, 'store'])
+                ->name('space-bookings.payments.store');
+            Route::resource('space-bookings', SpaceBookingController::class)
+                ->only(['index', 'store', 'update'])
+                ->parameters(['space-bookings' => 'spaceBooking']);
             // Seasonal rates: everyone at the front desk can look; only who manages rooms changes them.
             Route::get('/seasonal-rates', [SeasonalRateController::class, 'index'])->name('seasonal-rates.index');
             Route::middleware('can:manage_rooms')->prefix('seasonal-rates')->name('seasonal-rates.')->group(function () {

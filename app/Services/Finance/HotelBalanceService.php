@@ -9,6 +9,8 @@ use App\Enums\PaymentMethod;
 use App\Enums\StaffPaymentType;
 use App\Models\Expense;
 use App\Models\Hotel;
+use App\Models\Space;
+use App\Models\SpaceBookingPayment;
 use App\Models\StaffPayment;
 use App\Services\CashSummaryService;
 use Carbon\CarbonImmutable;
@@ -17,7 +19,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Money in and out of a hotel for a range of calendar dates (both included, in the hotel's time zone):
- * reservation income, staff payments and operating expenses, with the estimated net profit.
+ * reservation income, event income, staff payments and operating expenses, with the estimated net profit.
  *
  * Reservation payments are timestamps and are placed in the range with the hotel's time zone; staff payments
  * and expenses are already calendar dates. Every query is limited to the given hotel.
@@ -31,6 +33,7 @@ class HotelBalanceService
      *     date_from: string,
      *     date_to: string,
      *     income: array{collected: float, refunded: float, net: float},
+     *     events: array{visible: bool, collected: float, payments: int, by_method: array<string, float>},
      *     staff: array{total: float, by_type: list<array{type: string, label: string, color: string, amount: float}>},
      *     expenses: array{total: float, by_category: list<array{category: string, label: string, icon: string, color: string, amount: float, percent: float}>},
      *     net_profit: float,
@@ -40,6 +43,7 @@ class HotelBalanceService
     public function calculate(Hotel $hotel, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $cash = $this->cashSummary->summary($hotel, $from, $to);
+        $events = $this->eventIncome($hotel, $from, $to);
 
         $staffByType = $this->staffTotals($hotel, $from, $to, 'type');
         $staffByMethod = $this->staffTotals($hotel, $from, $to, 'method');
@@ -57,6 +61,7 @@ class HotelBalanceService
                 'refunded' => $cash['refunded'],
                 'net' => $cash['net'],
             ],
+            'events' => $events,
             'staff' => [
                 'total' => $staffTotal,
                 'by_type' => $this->staffBreakdown($staffByType),
@@ -65,9 +70,57 @@ class HotelBalanceService
                 'total' => $expensesTotal,
                 'by_category' => $this->expenseBreakdown($expensesByCategory, $expensesTotal),
             ],
-            'net_profit' => round($cash['net'] - $staffTotal - $expensesTotal, 2),
-            'cash_flow' => $this->cashFlow($cash['by_method'], $staffByMethod, $expensesByMethod),
+            'net_profit' => round($cash['net'] + $events['collected'] - $staffTotal - $expensesTotal, 2),
+            'cash_flow' => $this->cashFlow($this->addUp($cash['by_method'], $events['by_method']), $staffByMethod, $expensesByMethod),
         ];
+    }
+
+    /**
+     * What the events of the hotel collected in the range. It is only shown (`visible`) when the hotel has
+     * spaces to rent or has collected something in the period, so a hotel without events never sees the line.
+     *
+     * @return array{visible: bool, collected: float, payments: int, by_method: array<string, float>}
+     */
+    private function eventIncome(Hotel $hotel, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        [$start, $end] = $this->cashSummary->boundaries($hotel, $from, $to);
+
+        $rows = SpaceBookingPayment::query()
+            ->where('hotel_id', $hotel->id)
+            ->whereBetween('paid_at', [$start, $end])
+            ->toBase()
+            ->selectRaw('method, count(*) as payments, sum(amount) as total')
+            ->groupBy('method')
+            ->get();
+
+        $byMethod = array_fill_keys(array_map(fn (PaymentMethod $method) => $method->value, PaymentMethod::cases()), 0.0);
+
+        foreach ($rows as $row) {
+            $byMethod[$row->method] = round((float) $row->total, 2);
+        }
+
+        $collected = round(array_sum($byMethod), 2);
+
+        return [
+            'visible' => $collected > 0 || Space::query()->where('hotel_id', $hotel->id)->exists(),
+            'collected' => $collected,
+            'payments' => (int) $rows->sum('payments'),
+            'by_method' => $byMethod,
+        ];
+    }
+
+    /**
+     * @param  array<string, float>  $first
+     * @param  array<string, float>  $second
+     * @return array<string, float>
+     */
+    private function addUp(array $first, array $second): array
+    {
+        foreach ($second as $method => $amount) {
+            $first[$method] = round(($first[$method] ?? 0.0) + $amount, 2);
+        }
+
+        return $first;
     }
 
     /**
@@ -159,7 +212,7 @@ class HotelBalanceService
     }
 
     /**
-     * Per payment method: what came in from reservations (payments minus refunds) against what went out
+     * Per payment method: what came in from reservations (payments minus refunds) and from events against what went out
      * to staff and for operating expenses.
      *
      * @param  array<string, float>  $incomeByMethod
