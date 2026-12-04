@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '../../../Layouts/AppLayout.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
-import LinkBtn from '../../../Components/LinkBtn.vue';
+import RoomsSectionTabs from '../../../Components/RoomsSectionTabs.vue';
 import SpaceTypeFormDialog from '../../../Components/SpaceTypeFormDialog.vue';
 
 defineOptions({ layout: AppLayout });
@@ -57,22 +57,18 @@ function spacesLabel(count) {
     <Head title="Tipos de espacio" />
 
     <div>
-        <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between ga-4 mb-6">
+        <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between ga-4 mb-4">
             <div>
-                <h1 class="text-headline-large font-weight-bold mb-1">Tipos de espacio</h1>
+                <h1 class="text-headline-large font-weight-bold mb-1">Habitaciones</h1>
                 <p class="text-title-medium font-weight-regular text-medium-emphasis">
                     Organiza los lugares que rentas para eventos: salones, jardines, el restaurante.
                 </p>
             </div>
-            <div class="d-flex flex-wrap ga-2">
-                <LinkBtn href="/app/spaces" variant="outlined" color="primary" size="large" prepend-icon="mdi-view-dashboard-outline">
-                    Ver espacios
-                </LinkBtn>
-                <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
-                    Nuevo tipo de espacio
-                </v-btn>
-            </div>
+            <v-btn color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
+                Nuevo tipo de espacio
+            </v-btn>
         </div>
+        <RoomsSectionTabs current="space-types" />
 
         <v-card v-if="spaceTypes.length === 0" variant="flat" border class="text-center pa-8 pa-md-12">
             <v-avatar color="primary" variant="tonal" size="88" class="mb-4">

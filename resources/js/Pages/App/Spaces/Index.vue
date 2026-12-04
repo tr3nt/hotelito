@@ -4,6 +4,7 @@ import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '../../../Layouts/AppLayout.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
 import LinkBtn from '../../../Components/LinkBtn.vue';
+import RoomsSectionTabs from '../../../Components/RoomsSectionTabs.vue';
 import SpaceFormDialog from '../../../Components/SpaceFormDialog.vue';
 import { formatMoney } from '../../../utils/format';
 
@@ -62,22 +63,18 @@ function eventsLabel(count) {
     <Head title="Espacios" />
 
     <div>
-        <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between ga-4 mb-6">
+        <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between ga-4 mb-4">
             <div>
-                <h1 class="text-headline-large font-weight-bold mb-1">Espacios para eventos</h1>
+                <h1 class="text-headline-large font-weight-bold mb-1">Habitaciones</h1>
                 <p class="text-title-medium font-weight-regular text-medium-emphasis">
                     Salones, jardines y restaurantes que rentas para bodas, fiestas y comidas privadas.
                 </p>
             </div>
-            <div class="d-flex flex-wrap ga-2">
-                <LinkBtn href="/app/space-types" variant="outlined" color="primary" size="large" prepend-icon="mdi-shape-outline">
-                    Tipos de espacio
-                </LinkBtn>
-                <v-btn v-if="hasTypes" color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
-                    Nuevo espacio
-                </v-btn>
-            </div>
+            <v-btn v-if="hasTypes" color="primary" variant="flat" size="large" prepend-icon="mdi-plus" @click="openCreate">
+                Nuevo espacio
+            </v-btn>
         </div>
+        <RoomsSectionTabs current="spaces" />
 
         <!-- A space needs a type first. -->
         <v-card v-if="!hasTypes" variant="flat" border class="text-center pa-8 pa-md-12">

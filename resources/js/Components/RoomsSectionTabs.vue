@@ -1,15 +1,22 @@
 <script setup>
+import { computed } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { usePermissions } from '../utils/permissions';
 
 defineProps({
     current: { type: String, required: true },
 });
 
-const sections = [
+const can = usePermissions();
+
+// The spaces for events live here too, but only who manages rooms (owners and managers) sees their tabs.
+const sections = computed(() => [
     { value: 'rooms', title: 'Habitaciones', icon: 'mdi-bed-double-outline', href: '/app/rooms' },
     { value: 'room-types', title: 'Tipos de habitación', icon: 'mdi-shape-outline', href: '/app/room-types' },
     { value: 'seasonal-rates', title: 'Temporadas', icon: 'mdi-calendar-star', href: '/app/seasonal-rates' },
-];
+    { value: 'spaces', title: 'Espacios', icon: 'mdi-domain', href: '/app/spaces', visible: can.value.manage_rooms === true },
+    { value: 'space-types', title: 'Tipos de espacio', icon: 'mdi-shape-plus-outline', href: '/app/space-types', visible: can.value.manage_rooms === true },
+].filter((section) => section.visible !== false));
 </script>
 
 <template>
