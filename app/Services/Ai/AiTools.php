@@ -18,6 +18,7 @@ use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Room;
 use App\Models\User;
+use App\Services\Ai\Tools\ListSpaceBookings;
 use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -67,6 +68,8 @@ class AiTools
 
     public const START_GUIDED_TOUR = 'start_guided_tour';
 
+    public const LIST_SPACE_BOOKINGS = 'list_space_bookings';
+
     private const MAX_NIGHTS = 60;
 
     private const MAX_OPTIONS = 20;
@@ -114,6 +117,7 @@ class AiTools
             self::SEND_REPORT_EMAIL,
             self::GET_PORTAL_HELP,
             self::START_GUIDED_TOUR,
+            self::LIST_SPACE_BOOKINGS,
         ];
 
         return match (true) {
@@ -324,6 +328,22 @@ class AiTools
             [
                 'type' => 'function',
                 'function' => [
+                    'name' => self::LIST_SPACE_BOOKINGS,
+                    'description' => 'Consulta los eventos (reservas de espacios) del hotel dentro de un rango de fechas, con detalles de cada reserva: nombre del evento, espacio, horarios, cliente, cantidad de huéspedes, estado, montos y saldo pendiente. Úsala cuando pregunten por eventos agendados, agenda de salones o saldos pendientes.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'date_from' => ['type' => 'string', 'description' => 'Fecha inicial en formato AAAA-MM-DD (por defecto hoy).'],
+                            'date_to' => ['type' => 'string', 'description' => 'Fecha final en formato AAAA-MM-DD (por defecto 30 días adelante).'],
+                            'status' => ['type' => 'string', 'enum' => ['pending', 'confirmed', 'completed', 'cancelled'], 'description' => 'Estado opcional: pending (pendiente), confirmed (confirmado), completed (completado), cancelled (cancelado).'],
+                            'space_id' => ['type' => 'integer', 'description' => 'ID del espacio opcional para filtrar solo sus eventos.'],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
                     'name' => self::HANDOFF_TO_HUMAN,
                     'description' => 'Transfiere la conversación a una persona de recepción cuando el cliente lo pide o el tema está fuera de tu alcance.',
                     'parameters' => [
@@ -371,6 +391,7 @@ class AiTools
                 self::SEND_REPORT_EMAIL => $this->sendReportEmail($conversation, $arguments, $context),
                 self::GET_PORTAL_HELP => $this->getPortalHelp($conversation, $arguments, $context),
                 self::START_GUIDED_TOUR => $this->startGuidedTour($conversation, $arguments, $context),
+                self::LIST_SPACE_BOOKINGS => $this->listSpaceBookings($conversation, $arguments),
                 default => $this->failure(__('ai.tool.unknown_tool', ['tool' => $name])),
             };
         } catch (ValidationException $exception) {
@@ -571,6 +592,21 @@ class AiTools
         ]);
 
         return $this->operations->supplies($conversation->hotel, $data['status'] ?? 'all', $data['category'] ?? null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function listSpaceBookings(AiConversation $conversation, array $arguments): array
+    {
+        try {
+            $tool = new ListSpaceBookings;
+
+            return $tool->execute($conversation->hotel, $arguments);
+        } catch (ValidationException $exception) {
+            return $this->failure(collect($exception->errors())->flatten()->first() ?? __('ai.tool.failed'));
+        }
     }
 
     /**

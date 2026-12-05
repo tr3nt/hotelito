@@ -44,3 +44,11 @@ resources/js/
   plugins/vuetify.js       # Tema y configuración de Vuetify
 lang/es_MX/                # Textos de la interfaz
 ```
+
+## Sincronización obligatoria del Asistente IA
+Cada vez que se agregue un módulo nuevo, una pestaña, una ruta en `/app/*` o una acción importante visible para el usuario, antes de cerrar la tarea revisar y actualizar:
+
+1. **Guía Markdown:** `resources/ai/portal-guide.md` → nueva sección `## nombre` con descripción, roles de acceso y pasos en español de México.
+2. **Navegación:** `app/Services/Ai/AiNavigation.php` → array SECTIONS con ruta y enum de permiso (`ManageRooms`, `AccessFrontDesk`, etc.); `lang/es_MX/ai.php` → clave `'nombre'` en array `sections`.
+3. **Tours (si hay flujo principal de creación/gestión):** `resources/js/tours/guidedTours.js`, agregar `data-tour` en vista Vue, registrar en `start_guided_tour` (solo panel web), mencionar en `AiSystemPrompt`.
+4. **Pruebas:** Verificar permisos por rol en `tests/Feature/AiReceptionistTest.php` → `guideTopics()`, `guideContents()`, `sectionsByRole()`.
