@@ -152,52 +152,12 @@ const movements = computed(() => [
 
     <div>
         <h1 class="text-headline-large font-weight-bold mb-1">¡Hola, {{ firstName }}!</h1>
-        <p class="text-title-large font-weight-regular text-medium-emphasis mb-8">
+        <p class="text-title-large font-weight-regular text-medium-emphasis mb-6">
             Te damos la bienvenida a {{ hotelName }}
         </p>
 
-        <v-row>
-            <v-col v-for="kpi in kpis" :key="kpi.title" cols="12" sm="6" lg>
-                <v-card :color="kpi.color" variant="flat" class="h-100 pa-2">
-                    <v-card-item>
-                        <template #prepend>
-                            <v-avatar color="white" rounded="lg" size="48">
-                                <v-icon :icon="kpi.icon" :color="kpi.color" size="28" />
-                            </v-avatar>
-                        </template>
-                    </v-card-item>
-                    <v-card-text>
-                        <div class="font-weight-bold" :class="kpi.compact ? 'text-headline-medium' : 'text-display-small'">{{ kpi.value }}</div>
-                        <div class="text-title-medium">{{ kpi.title }}</div>
-                        <div v-if="kpi.detail" class="text-body-medium mt-1">{{ kpi.detail }}</div>
-                    </v-card-text>
-                </v-card>
-            </v-col>
-        </v-row>
-
-        <v-alert
-            v-if="suppliesAlert"
-            :type="suppliesAlert.type"
-            variant="tonal"
-            border="start"
-            icon="mdi-package-variant-closed"
-            class="mt-6"
-            title="Insumos por revisar"
-        >
-            <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between ga-3">
-                <span class="text-body-large">{{ suppliesAlert.text }}</span>
-                <LinkBtn
-                    href="/app/housekeeping?tab=supplies"
-                    :color="suppliesAlert.type"
-                    variant="flat"
-                    prepend-icon="mdi-package-variant-closed"
-                >
-                    Revisar insumos
-                </LinkBtn>
-            </div>
-        </v-alert>
-
-        <v-card v-if="stats.active_rooms === 0" class="mt-8 welcome-card" variant="flat" border>
+        <!-- 1. Arrivals and departures -->
+        <v-card v-if="stats.active_rooms === 0" class="mb-6 welcome-card" variant="flat" border>
             <v-card-text class="pa-6 pa-md-8 d-flex flex-column flex-md-row align-md-center ga-6">
                 <v-avatar color="primary" rounded="xl" size="72" class="flex-shrink-0">
                     <v-icon icon="mdi-flag-checkered" color="white" size="40" />
@@ -215,7 +175,7 @@ const movements = computed(() => [
             </v-card-text>
         </v-card>
 
-        <v-card v-else class="mt-8" variant="flat" border>
+        <v-card v-else class="mb-6" variant="flat" border>
             <v-card-item class="pa-6 pb-2">
                 <v-card-title class="text-headline-small font-weight-bold">Llegadas y salidas de hoy</v-card-title>
                 <template #append>
@@ -276,6 +236,49 @@ const movements = computed(() => [
                 </v-row>
             </v-card-text>
         </v-card>
+
+        <!-- 2. Supplies alert -->
+        <v-alert
+            v-if="suppliesAlert"
+            :type="suppliesAlert.type"
+            variant="tonal"
+            border="start"
+            icon="mdi-package-variant-closed"
+            class="mb-6"
+            title="Insumos por revisar"
+        >
+            <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between ga-3">
+                <span class="text-body-large">{{ suppliesAlert.text }}</span>
+                <LinkBtn
+                    href="/app/housekeeping?tab=supplies"
+                    :color="suppliesAlert.type"
+                    variant="flat"
+                    prepend-icon="mdi-package-variant-closed"
+                >
+                    Revisar insumos
+                </LinkBtn>
+            </div>
+        </v-alert>
+
+        <!-- 3. Statistics cards (KPIs) -->
+        <v-row>
+            <v-col v-for="kpi in kpis" :key="kpi.title" cols="12" sm="6" lg>
+                <v-card :color="kpi.color" variant="flat" class="h-100 pa-2">
+                    <v-card-item>
+                        <template #prepend>
+                            <v-avatar color="white" rounded="lg" size="48">
+                                <v-icon :icon="kpi.icon" :color="kpi.color" size="28" />
+                            </v-avatar>
+                        </template>
+                    </v-card-item>
+                    <v-card-text>
+                        <div class="font-weight-bold" :class="kpi.compact ? 'text-headline-medium' : 'text-display-small'">{{ kpi.value }}</div>
+                        <div class="text-title-medium">{{ kpi.title }}</div>
+                        <div v-if="kpi.detail" class="text-body-medium mt-1">{{ kpi.detail }}</div>
+                    </v-card-text>
+                </v-card>
+            </v-col>
+        </v-row>
     </div>
 </template>
 
