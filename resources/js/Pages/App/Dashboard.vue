@@ -41,9 +41,7 @@ const suppliesAlert = computed(() => {
     };
 });
 
-const firstName = computed(() => page.props.auth.user.name.split(' ')[0]);
 const hotel = computed(() => page.props.auth.hotel);
-const hotelName = computed(() => hotel.value.name);
 
 const roomsDetail = computed(() => {
     if (props.stats.active_rooms === 0) {
@@ -151,11 +149,6 @@ const movements = computed(() => [
     <Head title="Inicio" />
 
     <div>
-        <h1 class="text-headline-large font-weight-bold mb-1">¡Hola, {{ firstName }}!</h1>
-        <p class="text-title-large font-weight-regular text-medium-emphasis mb-6">
-            Te damos la bienvenida a {{ hotelName }}
-        </p>
-
         <!-- 1. Arrivals and departures -->
         <v-card v-if="stats.active_rooms === 0" class="mb-6 welcome-card" variant="flat" border>
             <v-card-text class="pa-6 pa-md-8 d-flex flex-column flex-md-row align-md-center ga-6">
