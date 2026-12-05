@@ -380,7 +380,7 @@ class TelegramBotTest extends TestCase
         [$request] = $this->openRouterRequests();
         $system = $request->data()['messages'][0]['content'];
 
-        $this->assertSame(['check_availability', 'create_pending_reservation'], $this->toolNamesOf($request));
+        $this->assertSame(['check_availability', 'create_pending_reservation', 'check_space_availability'], $this->toolNamesOf($request));
         $this->assertStringContainsString('recepcionista virtual de «Posada Los Arcos»', $system);
         $this->assertStringContainsString('Telegram', $system);
         $this->assertStringContainsString('Habitación Estándar', $system);
@@ -499,7 +499,7 @@ class TelegramBotTest extends TestCase
 
         // The tools of the team, without the one that opens a section of the panel and without a handoff.
         $this->assertSame(
-            ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'send_report_email', 'get_portal_help'],
+            ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'send_report_email', 'get_portal_help', 'list_space_bookings', 'check_space_availability'],
             $this->toolNamesOf($first),
         );
         $this->assertStringContainsString("Estás ayudando a {$user->name} ({$roleLabel}) en «Posada Los Arcos»", $system);
@@ -574,7 +574,7 @@ class TelegramBotTest extends TestCase
         $this->receive($this->hotelA, $this->update(chatId: self::OWNER_CHAT))->assertOk();
 
         $this->assertSame('guest:'.self::OWNER_CHAT, AiConversation::query()->firstOrFail()->external_id);
-        $this->assertSame(['check_availability', 'create_pending_reservation'], $this->toolNamesOf($this->openRouterRequests()[0]));
+        $this->assertSame(['check_availability', 'create_pending_reservation', 'check_space_availability'], $this->toolNamesOf($this->openRouterRequests()[0]));
     }
 
     public function test_staff_and_guest_chats_of_the_same_person_never_share_a_conversation(): void
@@ -672,7 +672,7 @@ class TelegramBotTest extends TestCase
         $this->assertSame(1, AiConversation::query()->withoutGlobalScopes()->count());
 
         $requests = $this->openRouterRequests();
-        $this->assertSame(['check_availability', 'create_pending_reservation'], $this->toolNamesOf($requests[0]));
+        $this->assertSame(['check_availability', 'create_pending_reservation', 'check_space_availability'], $this->toolNamesOf($requests[0]));
 
         foreach ($requests as $request) {
             $payload = json_encode($request->data(), JSON_THROW_ON_ERROR);

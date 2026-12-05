@@ -12,6 +12,7 @@ use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Enums\RoomStatus;
 use App\Enums\SpaceBookingStatus;
+use App\Enums\SpacePricingType;
 use App\Enums\SupplyCategory;
 use App\Enums\SupplyStatus;
 use App\Enums\UserRole;
@@ -259,7 +260,7 @@ class AiReceptionistTest extends TestCase
             $this->assertSame('system', $system['role']);
             $this->assertSame('user', $data['messages'][1]['role']);
             $this->assertSame(
-                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'navigate_to_section', 'send_report_email', 'get_portal_help', 'start_guided_tour', 'list_space_bookings'],
+                ['check_availability', 'create_pending_reservation', 'get_rooms_status', 'search_guests', 'check_supplies', 'get_today_summary', 'navigate_to_section', 'send_report_email', 'get_portal_help', 'start_guided_tour', 'list_space_bookings', 'check_space_availability'],
                 array_column(array_column($data['tools'], 'function'), 'name'),
             );
 
@@ -311,7 +312,7 @@ class AiReceptionistTest extends TestCase
             $system = $data['messages'][0]['content'];
 
             $this->assertSame(
-                ['check_availability', 'create_pending_reservation', 'handoff_to_human'],
+                ['check_availability', 'create_pending_reservation', 'check_space_availability', 'handoff_to_human'],
                 array_column(array_column($data['tools'], 'function'), 'name'),
             );
             $this->assertStringContainsString('recepcionista virtual de «Posada Los Arcos»', $system);
@@ -3482,5 +3483,194 @@ class AiReceptionistTest extends TestCase
         $this->assertTrue($result['ok']);
         $this->assertSame(1, $result['total_count']);
         $this->assertSame('05/12/2026', $result['bookings'][0]['event_date']);
+    }
+
+    // check_space_availability tests
+
+    public function test_check_space_availability_returns_catalog_without_dates(): void
+    {
+        $space1 = Space::factory()->for($this->hotelA)->create(['name' => 'Salón Los Arcos', 'capacity' => 50, 'base_price' => 2500]);
+        $space2 = Space::factory()->for($this->hotelA)->create(['name' => 'Jardín Bugambilia', 'capacity' => 100, 'base_price' => 3500]);
+        Space::factory()->for($this->hotelA)->create(['is_active' => false]);
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, []);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('catalog', $result['mode']);
+        $this->assertCount(2, $result['spaces']);
+
+        // Find spaces by name since they're sorted alphabetically
+        $names = array_column($result['spaces'], 'name');
+        $this->assertContains('Salón Los Arcos', $names);
+        $this->assertContains('Jardín Bugambilia', $names);
+
+        $salon = collect($result['spaces'])->firstWhere('name', 'Salón Los Arcos');
+        $this->assertSame(50, $salon['capacity']);
+        $this->assertSame(2500.0, $salon['base_price']);
+    }
+
+    public function test_check_space_availability_with_dates_marks_available_unavailable(): void
+    {
+        $space = Space::factory()->for($this->hotelA)->create(['name' => 'Salón Eventos', 'capacity' => 100, 'base_price' => 5000]);
+        // Booking 14:00-20:00 on 2026-12-15, confirmed
+        SpaceBooking::factory()->for($space)->for($this->hotelA)->create([
+            'event_date' => '2026-12-15',
+            'start_time' => '14:00:00',
+            'end_time' => '20:00:00',
+            'status' => SpaceBookingStatus::Confirmed,
+        ]);
+
+        // Check 09:00-13:00 (before) - should be available
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, [
+            'event_date' => '2026-12-15',
+            'start_time' => '09:00',
+            'end_time' => '13:00',
+        ]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('availability', $result['mode']);
+        $this->assertCount(1, $result['spaces']);
+        $this->assertTrue($result['spaces'][0]['available']);
+
+        // Check 16:00-22:00 (overlaps) - should be unavailable
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, [
+            'event_date' => '2026-12-15',
+            'start_time' => '16:00',
+            'end_time' => '22:00',
+        ]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertFalse($result['spaces'][0]['available']);
+    }
+
+    public function test_check_space_availability_ignores_cancelled_bookings(): void
+    {
+        $space = Space::factory()->for($this->hotelA)->create();
+        SpaceBooking::factory()->for($space)->for($this->hotelA)->create([
+            'event_date' => '2026-12-15',
+            'start_time' => '14:00:00',
+            'end_time' => '20:00:00',
+            'status' => SpaceBookingStatus::Cancelled,
+        ]);
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, [
+            'event_date' => '2026-12-15',
+            'start_time' => '16:00',
+            'end_time' => '22:00',
+        ]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertTrue($result['spaces'][0]['available']);
+    }
+
+    public function test_check_space_availability_filters_by_guest_count(): void
+    {
+        Space::factory()->for($this->hotelA)->create(['name' => 'Sala Pequeña', 'capacity' => 30]);
+        Space::factory()->for($this->hotelA)->create(['name' => 'Salón Grande', 'capacity' => 150]);
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, ['guests_count' => 100]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertCount(1, $result['spaces']);
+        $this->assertSame('Salón Grande', $result['spaces'][0]['name']);
+    }
+
+    public function test_check_space_availability_calculates_per_hour_pricing(): void
+    {
+        $space = Space::factory()->for($this->hotelA)->create([
+            'pricing_type' => SpacePricingType::PerHour,
+            'base_price' => 100,
+        ]);
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, [
+            'event_date' => '2026-12-15',
+            'start_time' => '10:00',
+            'end_time' => '14:00',
+        ]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(400.0, $result['spaces'][0]['estimated_price']); // 100 * 4 hours
+    }
+
+    public function test_check_space_availability_calculates_per_event_pricing(): void
+    {
+        $space = Space::factory()->for($this->hotelA)->create([
+            'pricing_type' => SpacePricingType::PerEvent,
+            'base_price' => 2500,
+        ]);
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, [
+            'event_date' => '2026-12-15',
+            'start_time' => '10:00',
+            'end_time' => '14:00',
+        ]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(2500.0, $result['spaces'][0]['estimated_price']);
+    }
+
+    public function test_check_space_availability_respects_hotel_isolation(): void
+    {
+        $spaceA = Space::factory()->for($this->hotelA)->create(['name' => 'Salón A']);
+        $spaceB = Space::factory()->for($this->hotelB)->create(['name' => 'Salón B']);
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, []);
+
+        $this->assertTrue($result['ok']);
+        $this->assertCount(1, $result['spaces']);
+        $this->assertSame('Salón A', $result['spaces'][0]['name']);
+    }
+
+    public function test_check_space_availability_validates_end_time_greater_than_start_time(): void
+    {
+        $space = Space::factory()->for($this->hotelA)->create();
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, [
+            'event_date' => '2026-12-15',
+            'start_time' => '20:00',
+            'end_time' => '14:00',
+        ]);
+
+        $this->assertFalse($result['ok']);
+        $this->assertArrayHasKey('error', $result);
+    }
+
+    public function test_check_space_availability_requires_times_with_event_date(): void
+    {
+        $space = Space::factory()->for($this->hotelA)->create();
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, [
+            'event_date' => '2026-12-15',
+        ]);
+
+        $this->assertFalse($result['ok']);
+        $this->assertArrayHasKey('error', $result);
+    }
+
+    public function test_check_space_availability_in_guest_mode_works(): void
+    {
+        $space = Space::factory()->for($this->hotelA)->create(['name' => 'Salón Eventos']);
+
+        $result = app(AiTools::class)->execute(
+            $this->conversation(channel: AiConversationChannel::Telegram),
+            AiTools::CHECK_SPACE_AVAILABILITY,
+            json_encode([])
+        );
+
+        $this->assertTrue($result['ok']);
+        $this->assertCount(1, $result['spaces']);
+        $this->assertSame('Salón Eventos', $result['spaces'][0]['name']);
+    }
+
+    public function test_check_space_availability_respects_max_results(): void
+    {
+        for ($i = 0; $i < 25; $i++) {
+            Space::factory()->for($this->hotelA)->create();
+        }
+
+        $result = $this->runTool($this->conversation(), AiTools::CHECK_SPACE_AVAILABILITY, []);
+
+        $this->assertTrue($result['ok']);
+        $this->assertCount(20, $result['spaces']);
     }
 }

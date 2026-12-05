@@ -18,6 +18,7 @@ use App\Models\Guest;
 use App\Models\Hotel;
 use App\Models\Room;
 use App\Models\User;
+use App\Services\Ai\Tools\CheckSpaceAvailability;
 use App\Services\Ai\Tools\ListSpaceBookings;
 use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
@@ -70,6 +71,8 @@ class AiTools
 
     public const LIST_SPACE_BOOKINGS = 'list_space_bookings';
 
+    public const CHECK_SPACE_AVAILABILITY = 'check_space_availability';
+
     private const MAX_NIGHTS = 60;
 
     private const MAX_OPTIONS = 20;
@@ -118,12 +121,15 @@ class AiTools
             self::GET_PORTAL_HELP,
             self::START_GUIDED_TOUR,
             self::LIST_SPACE_BOOKINGS,
+            self::CHECK_SPACE_AVAILABILITY,
         ];
+
+        $guest = [self::CHECK_AVAILABILITY, self::CREATE_PENDING_RESERVATION, self::CHECK_SPACE_AVAILABILITY, self::HANDOFF_TO_HUMAN];
 
         return match (true) {
             $conversation->channel === AiConversationChannel::Telegram && $conversation->isInternal() => array_values(array_diff($internal, [self::NAVIGATE_TO_SECTION, self::START_GUIDED_TOUR])),
-            $conversation->channel === AiConversationChannel::Telegram => [self::CHECK_AVAILABILITY, self::CREATE_PENDING_RESERVATION],
-            $conversation->channel === AiConversationChannel::Whatsapp => [self::CHECK_AVAILABILITY, self::CREATE_PENDING_RESERVATION, self::HANDOFF_TO_HUMAN],
+            $conversation->channel === AiConversationChannel::Telegram => array_diff([self::CHECK_AVAILABILITY, self::CREATE_PENDING_RESERVATION, self::CHECK_SPACE_AVAILABILITY], []),
+            $conversation->channel === AiConversationChannel::Whatsapp => $guest,
             default => $internal,
         };
     }
@@ -344,6 +350,22 @@ class AiTools
             [
                 'type' => 'function',
                 'function' => [
+                    'name' => self::CHECK_SPACE_AVAILABILITY,
+                    'description' => 'Consulta los espacios del hotel (salones, jardines, etc.) disponibles para una fecha y horario, con detalles de capacidad, tipo de tarificación y precio estimado. Sin fecha/horario devuelve el catálogo de espacios activos. Úsala cuando pregunten por disponibilidad de espacios para eventos, renta de salones o precios de espacios.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'event_date' => ['type' => 'string', 'description' => 'Fecha del evento en formato AAAA-MM-DD (opcional).'],
+                            'start_time' => ['type' => 'string', 'description' => 'Hora de inicio en formato HH:MM (requerida si event_date se proporciona).'],
+                            'end_time' => ['type' => 'string', 'description' => 'Hora de fin en formato HH:MM (requerida si event_date se proporciona).'],
+                            'guests_count' => ['type' => 'integer', 'description' => 'Cantidad de huéspedes para filtrar espacios con capacidad suficiente (opcional).'],
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
                     'name' => self::HANDOFF_TO_HUMAN,
                     'description' => 'Transfiere la conversación a una persona de recepción cuando el cliente lo pide o el tema está fuera de tu alcance.',
                     'parameters' => [
@@ -392,6 +414,7 @@ class AiTools
                 self::GET_PORTAL_HELP => $this->getPortalHelp($conversation, $arguments, $context),
                 self::START_GUIDED_TOUR => $this->startGuidedTour($conversation, $arguments, $context),
                 self::LIST_SPACE_BOOKINGS => $this->listSpaceBookings($conversation, $arguments),
+                self::CHECK_SPACE_AVAILABILITY => $this->checkSpaceAvailability($conversation, $arguments),
                 default => $this->failure(__('ai.tool.unknown_tool', ['tool' => $name])),
             };
         } catch (ValidationException $exception) {
@@ -604,6 +627,22 @@ class AiTools
             $tool = new ListSpaceBookings;
 
             return $tool->execute($conversation->hotel, $arguments);
+        } catch (ValidationException $exception) {
+            return $this->failure(collect($exception->errors())->flatten()->first() ?? __('ai.tool.failed'));
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function checkSpaceAvailability(AiConversation $conversation, array $arguments): array
+    {
+        try {
+            $tool = new CheckSpaceAvailability;
+            $isGuestMode = ! $conversation->isInternal();
+
+            return $tool->execute($conversation->hotel, $arguments, $isGuestMode);
         } catch (ValidationException $exception) {
             return $this->failure(collect($exception->errors())->flatten()->first() ?? __('ai.tool.failed'));
         }
