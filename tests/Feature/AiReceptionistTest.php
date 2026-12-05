@@ -1892,6 +1892,9 @@ class AiReceptionistTest extends TestCase
             'reservations' => ['reservations', '/app/reservations', 'Reservas'],
             'rooms' => ['rooms', '/app/rooms', 'Habitaciones'],
             'room_types' => ['room_types', '/app/room-types', 'Tipos de habitación'],
+            'spaces' => ['spaces', '/app/spaces', 'Espacios'],
+            'space_types' => ['space_types', '/app/space-types', 'Tipos de espacio'],
+            'space_bookings' => ['space_bookings', '/app/space-bookings', 'Eventos'],
             'seasonal_rates' => ['seasonal_rates', '/app/seasonal-rates', 'Temporadas'],
             'guests' => ['guests', '/app/guests', 'Huéspedes'],
             'payments' => ['payments', '/app/payments', 'Caja / Finanzas'],
@@ -1924,10 +1927,13 @@ class AiReceptionistTest extends TestCase
     {
         $everyone = ['housekeeping', 'supplies'];
         $frontDesk = ['dashboard', 'reservations', 'rooms', 'room_types', 'seasonal_rates', 'guests', 'payments', ...$everyone];
+        $spacesAdmin = ['spaces', 'space_types'];
+        $spaces = ['space_bookings'];
 
         return [
-            'manager' => [UserRole::Manager, [...$frontDesk, 'expenses', 'balance', 'staff']],
-            'receptionist' => [UserRole::Receptionist, $frontDesk],
+            'owner' => [UserRole::Owner, [...$frontDesk, 'expenses', 'balance', 'staff', ...$spacesAdmin, ...$spaces, 'team', 'settings']],
+            'manager' => [UserRole::Manager, [...$frontDesk, 'expenses', 'balance', 'staff', ...$spacesAdmin, ...$spaces]],
+            'receptionist' => [UserRole::Receptionist, [...$frontDesk, ...$spaces]],
             'housekeeping' => [UserRole::Housekeeping, $everyone],
         ];
     }
@@ -2359,7 +2365,7 @@ class AiReceptionistTest extends TestCase
     private function guideTopics(): array
     {
         return [
-            'reservations', 'rooms', 'seasonal_rates', 'guests', 'payments', 'expenses_and_balance',
+            'reservations', 'rooms', 'spaces', 'space_bookings', 'seasonal_rates', 'guests', 'payments', 'expenses_and_balance',
             'staff', 'housekeeping_and_supplies', 'team_and_roles', 'settings',
         ];
     }
@@ -2389,14 +2395,16 @@ class AiReceptionistTest extends TestCase
         return [
             'reservations' => ['reservations', ['Nueva reserva', 'Hacer check-in', 'Hacer check-out', 'Agregar cargo', 'Ver cuenta / Imprimir', 'Enviar confirmación por WhatsApp', 'Sí, cancelar']],
             'rooms' => ['rooms', ['Nueva habitación', 'Estado de limpieza', 'Fuera de servicio', 'Tipos de habitación']],
+            'spaces' => ['spaces', ['Nuevo espacio', 'Capacidad máxima', 'Por evento', 'Espacio activo']],
+            'space_bookings' => ['space_bookings', ['Nuevo evento', 'Nombre del evento', 'Inicio', 'Fin', 'Cerrar evento', 'Cancelar evento']],
             'seasonal_rates' => ['seasonal_rates', ['Nueva temporada', 'Porcentaje sobre tarifa base', 'Precio fijo por noche (MXN)', 'Todo el hotel']],
             'guests' => ['guests', ['Nuevo huésped', 'Huésped VIP', 'Solo VIP', 'WhatsApp']],
             'payments' => ['payments', ['Registrar pago / devolución', 'Devolución', 'Neto en caja', 'Cobros de reservas']],
             'expenses_and_balance' => ['expenses_and_balance', ['Registrar gasto', 'Gastos operativos', 'Utilidad estimada', 'Balance']],
             'staff' => ['staff', ['Nuevo empleado', 'Registrar pago', 'Propina', 'Adelanto']],
-            'housekeeping_and_supplies' => ['housekeeping_and_supplies', ['Marcar como limpia', 'Reportar falla', 'Por terminarse', 'Enviar lista de compras por WhatsApp', 'Frigobar']],
+            'housekeeping_and_supplies' => ['housekeeping_and_supplies', ['Marcar como limpia', 'Reportar falla', 'Por terminarse', 'Enviar lista de compras por WhatsApp', 'Frigobar', 'Cantidad a comprar']],
             'team_and_roles' => ['team_and_roles', ['Agregar miembro', 'Dueño', 'Encargado', 'Recepcionista', 'Limpieza / Camarista', 'Desactivar']],
-            'settings' => ['settings', ['Hora de check-in', 'Zona horaria', 'Política de cancelación', 'Instrucciones para la IA']],
+            'settings' => ['settings', ['Hora de check-in', 'Zona horaria', 'Política de cancelación', 'Instrucciones para la IA', 'Modo oscuro']],
         ];
     }
 

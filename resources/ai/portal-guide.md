@@ -92,6 +92,53 @@ Roles: todos los que entran a recepción (Dueño, Encargado, Recepcionista) ven 
 
 Pantallas para abrir con `navigate_to_section`: `rooms` y `room_types`.
 
+## spaces
+Espacios del hotel: salones, jardines, restaurantes y otros espacios para eventos, con capacidad y esquema de cobro.
+
+Roles: solo Dueño y Encargado crean, editan y eliminan espacios y tipos. Recepcionista solo consulta.
+
+### Tipos de espacio
+1. Menú **Habitaciones** → pestaña **Espacios** → pestaña **Tipos de espacio** → **Nuevo tipo de espacio**.
+2. Llena **Nombre** (por ejemplo Salón Bugambilia), **Capacidad máxima**, **Descripción** (opcional) y **Tipo activo**.
+3. Pulsa **Crear tipo de espacio**. Con **Editar** y **Eliminar** los administras.
+
+### Crear un espacio
+1. Menú **Habitaciones** → pestaña **Espacios** → **Nuevo espacio**.
+2. Llena **Nombre**, **Tipo de espacio**, **¿Cómo se cobra?** (Por evento, Por hora o Por día), **Precio base** (en pesos mexicanos) y activa **Espacio activo**.
+3. Pulsa **Crear espacio**. **Editar** y **Eliminar** están en cada espacio.
+
+Pantallas para abrir con `navigate_to_section`: `spaces` y `space_types`.
+
+## space_bookings
+Agendar eventos en los espacios del hotel: fecha, horario, anticipos y pagos.
+
+Roles: Dueño, Encargado y Recepcionista crean, editan, cierran y ven los eventos. Esta opción aparece automáticamente en el menú lateral en cuanto el hotel registra al menos un espacio activo. Si no ves **Eventos** en tu menú, primero crea un espacio en **Habitaciones > Espacios**.
+
+### Ver eventos
+1. Menú **Eventos** → elige la vista **Calendario** (por semana) o **Listado**.
+2. En el calendario toca un evento (o el ícono de ojo en el listado) para abrir el detalle.
+3. Busca, filtra por **Estado** o usa **Limpiar** para quitar filtros.
+
+### Crear un evento
+1. Menú **Eventos** → **Nuevo evento**. Atajo: en el calendario toca una fecha libre y el formulario se abre con esa fecha.
+2. Elige **Espacio**, **Inicio** (fecha y hora) y **Fin** (fecha y hora). El sistema evita empalmes con otros eventos.
+3. Llena **Nombre del evento** (por ejemplo Boda de los López) y **Nombre del cliente**.
+4. Si quieres, agrega **Notas** (especialidades, servicios extra).
+5. Si ya pagaron anticipos, llena **Anticipos pagados** (en las **Cobros y pagos** del evento).
+6. Pulsa **Crear evento**. Los eventos nuevos quedan en estado **Confirmado**.
+
+### Cobros y devoluciones del evento
+1. En el detalle del evento, sección **Cobros y pagos** → **Registrar pago / devolución**.
+2. Escribe **Monto**, **Forma de pago** (Efectivo, Tarjeta, Transferencia u Otro) y **Fecha del pago**. Opcionales: referencia y notas.
+3. Pulsa **Registrar pago**. Los pagos se suman en **Ingresos del evento** y aparecen en el **Balance Mensual**.
+
+### Editar, cerrar o cancelar
+1. Detalle del evento → **Editar** para cambiar espacio, horarios, cliente o notas.
+2. **Cerrar evento** marca el evento como completo. **Cancelar evento** lo marca como cancelado; ambos quedan visibles en el histórico.
+3. Los horarios quedan libres en el calendario cuando cierras o cancelas un evento.
+
+Pantalla para abrir con `navigate_to_section`: `space_bookings`.
+
 ## seasonal_rates
 Cambiar el precio en puentes, vacaciones y fechas especiales, noche por noche.
 
@@ -245,7 +292,7 @@ Roles: todos los roles usan el menú **Limpieza**. Solo Dueño y Encargado admin
 
 ### Administrar el catálogo (Dueño y Encargado)
 1. Pestaña **Insumos** → **Nuevo insumo**.
-2. Llena **Nombre**, **Categoría** (Baño, Limpieza, Blancos y toallas, Amenidades, Frigobar, Otros), **Precio de venta** (solo para productos del frigobar que se cobran al huésped), **Nota** e **Insumo activo**.
+2. Llena **Nombre**, **Categoría** (Baño, Limpieza, Blancos y toallas, Amenidades, Frigobar, Otros), **Precio de venta** (solo para productos del frigobar que se cobran al huésped), **Nota**, **Cantidad a comprar** (opcional, ej. "2 cajas" o "10 litros", referencia para saber cuánto pedir cuando el semáforo indique alerta) e **Insumo activo**.
 3. Pulsa **Agregar insumo**. **Editar** y **Eliminar** están en cada insumo.
 
 Pantallas para abrir con `navigate_to_section`: `housekeeping` y `supplies`.
@@ -300,5 +347,8 @@ Roles: solo el Dueño. Las instrucciones de la IA las edita únicamente el Dueñ
 1. Menú **Asistente IA** → **Conexión con WhatsApp Cloud API**.
 2. Copia la **Dirección del webhook** y pégala en Meta for Developers (WhatsApp, Configuración).
 3. Llena **Phone Number ID** y **Access Token**, activa **Activar Recepcionista IA en WhatsApp** y pulsa **Guardar conexión**.
+
+### Modo oscuro
+En la barra superior, a la derecha, encontrarás un botón con icono de **sol** (modo claro) o **luna** (modo oscuro). Tócalo para cambiar entre tema claro y tema oscuro. Hotelito recuerda tu elección.
 
 Pantalla para abrir con `navigate_to_section`: `settings`.
