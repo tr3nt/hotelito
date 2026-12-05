@@ -396,7 +396,7 @@ const year = new Date().getFullYear();
     background:
         radial-gradient(circle at 12% 20%, rgba(var(--v-theme-accent), 0.16), transparent 42%),
         radial-gradient(circle at 90% 80%, rgba(var(--v-theme-secondary), 0.16), transparent 45%),
-        linear-gradient(135deg, #fff1e8 0%, rgb(var(--v-theme-background)) 55%, #e4f4f1 100%);
+        linear-gradient(135deg, rgba(var(--v-theme-primary), 0.08) 0%, rgb(var(--v-theme-background)) 55%, rgba(var(--v-theme-secondary), 0.08) 100%);
 }
 
 .garland {
@@ -447,7 +447,7 @@ const year = new Date().getFullYear();
 }
 
 .pricing {
-    background: linear-gradient(180deg, rgb(var(--v-theme-background)) 0%, #f7ece4 100%);
+    background: linear-gradient(180deg, rgb(var(--v-theme-background)) 0%, rgba(var(--v-theme-primary), 0.05) 100%);
 }
 
 .price {

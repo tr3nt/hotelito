@@ -6,10 +6,12 @@ import AiAssistantWidget from '../Components/AiAssistantWidget.vue';
 import GlobalSnackbar from '../Components/GlobalSnackbar.vue';
 import { useUiStore } from '../Stores/ui';
 import { usePermissions } from '../utils/permissions';
+import { useAppTheme } from '../composables/useAppTheme';
 
 const page = usePage();
 const ui = useUiStore();
 const { mdAndUp, smAndUp } = useDisplay();
+const { isDark, toggleTheme } = useAppTheme();
 
 const user = computed(() => page.props.auth.user);
 const hotel = computed(() => page.props.auth.hotel);
@@ -188,6 +190,19 @@ function logout() {
                     {{ user?.role_label }}
                 </v-chip>
             </div>
+
+            <v-btn
+                icon
+                variant="text"
+                :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                class="mr-2"
+                @click="toggleTheme"
+            >
+                <v-icon :icon="isDark ? 'mdi-weather-sunny' : 'mdi-weather-night'" />
+                <v-tooltip activator="parent" location="bottom">
+                    {{ isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro' }}
+                </v-tooltip>
+            </v-btn>
 
             <v-btn
                 variant="outlined"

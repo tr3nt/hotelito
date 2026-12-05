@@ -8,7 +8,7 @@ import { aliases, mdi } from 'vuetify/iconsets/mdi';
  * Hotelito light theme, inspired by Pueblos Mágicos de México.
  * Every brand color keeps a contrast ratio >= 4.5:1 against white text (WCAG AA).
  */
-export const hotelitoTheme = {
+export const hotelitoLight = {
     dark: false,
     colors: {
         primary: '#C23B5A', // Bugambilia
@@ -34,6 +34,35 @@ export const hotelitoTheme = {
     },
 };
 
+/**
+ * Hotelito dark theme: comfortable for extended viewing, avoids pure black.
+ * Uses slightly lighter primary and secondary for legibility.
+ */
+export const hotelitoTheme = {
+    dark: true,
+    colors: {
+        primary: '#E84B70', // Lighter bugambilia
+        secondary: '#14B8A6', // Lighter turquesa
+        accent: '#D97706', // Brighter cempasúchil
+        background: '#121214',
+        surface: '#1C1C20',
+        'surface-variant': '#27272C',
+        'on-background': '#F5F3F0',
+        'on-surface': '#F5F3F0',
+        success: '#66BB6A',
+        warning: '#FFA726',
+        error: '#EF5350',
+        info: '#42A5F5',
+        platform: '#134E4A',
+        'platform-accent': '#5EEAD4',
+        grey: '#9E9E9E', // Lighter grey for visibility on dark backgrounds
+    },
+    variables: {
+        'medium-emphasis-opacity': 0.7,
+        'high-emphasis-opacity': 0.9,
+    },
+};
+
 export default createVuetify({
     locale: {
         locale: 'es',
@@ -46,8 +75,8 @@ export default createVuetify({
         sets: { mdi },
     },
     theme: {
-        defaultTheme: 'hotelitoTheme',
-        themes: { hotelitoTheme },
+        defaultTheme: 'hotelitoLight',
+        themes: { hotelitoLight, hotelitoTheme },
     },
     // Friendly rounded shapes applied consistently across the app.
     defaults: {

@@ -353,7 +353,7 @@ function print() {
 
     .statement-print {
         padding: 0 !important;
-        color: #000 !important;
+        color: rgb(var(--v-theme-on-surface)) !important;
     }
 }
 </style>

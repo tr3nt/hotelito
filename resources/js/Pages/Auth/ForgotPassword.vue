@@ -117,7 +117,7 @@ async function submit() {
     background:
         radial-gradient(circle at 8% 12%, rgba(var(--v-theme-accent), 0.18), transparent 40%),
         radial-gradient(circle at 92% 88%, rgba(var(--v-theme-secondary), 0.18), transparent 45%),
-        linear-gradient(135deg, #fff1e8 0%, rgb(var(--v-theme-background)) 55%, #e4f4f1 100%);
+        linear-gradient(135deg, rgba(var(--v-theme-primary), 0.08) 0%, rgb(var(--v-theme-background)) 55%, rgba(var(--v-theme-secondary), 0.08) 100%);
 }
 
 .accent-bar {
