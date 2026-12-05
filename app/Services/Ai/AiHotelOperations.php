@@ -194,6 +194,7 @@ class AiHotelOperations
                 'status' => $supply->status->value,
                 'status_label' => $supply->status->label(),
                 'notes' => $supply->notes,
+                'purchase_quantity' => $supply->purchase_quantity,
                 'last_updated' => $supply->status_updated_at?->copy()->setTimezone($hotel->timezone)->format('d/m/Y H:i'),
             ])->all(),
             ...($supplies->isEmpty() ? ['message' => __('ai.tool.no_supplies_found')] : []),

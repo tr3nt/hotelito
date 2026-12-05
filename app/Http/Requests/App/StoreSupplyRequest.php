@@ -27,6 +27,7 @@ class StoreSupplyRequest extends FormRequest
             'category' => ['required', Rule::enum(SupplyCategory::class)],
             'sale_price' => ['nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'purchase_quantity' => ['nullable', 'string', 'max:100'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }
@@ -46,6 +47,8 @@ class StoreSupplyRequest extends FormRequest
             'sale_price.gt' => 'El precio de venta debe ser mayor a $0.00.',
             'sale_price.max' => 'El precio es demasiado alto. Revisa el monto.',
             'notes.max' => 'La nota es muy larga, usa máximo 255 caracteres.',
+            'purchase_quantity.string' => 'La cantidad a comprar debe ser texto, por ejemplo «3 cajas».',
+            'purchase_quantity.max' => 'La cantidad a comprar es muy larga, usa máximo 100 caracteres.',
             'is_active.boolean' => 'El estado del insumo no es válido.',
         ];
     }

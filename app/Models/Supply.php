@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * with a traffic-light status that anybody on the team can update.
  * `hotel_id`, `status` and who/when updated it are not fillable: UpdateSupplyStatusAction sets them.
  */
-#[Fillable(['name', 'category', 'sale_price', 'notes', 'is_active'])]
+#[Fillable(['name', 'category', 'sale_price', 'notes', 'purchase_quantity', 'is_active'])]
 class Supply extends Model
 {
     /** @use HasFactory<SupplyFactory> */

@@ -37,6 +37,7 @@ class SupplyResource extends JsonResource
                 fn () => $this->sale_price === null ? null : (float) $this->sale_price,
             ),
             'notes' => $this->notes,
+            'purchase_quantity' => $this->purchase_quantity,
             'is_active' => $this->is_active,
             'updated_by' => $this->whenLoaded('updatedBy', fn () => $this->updatedBy?->name),
             'status_updated_at' => $this->status_updated_at?->toIso8601String(),

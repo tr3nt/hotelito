@@ -260,7 +260,19 @@ const shoppingListUrl = computed(() => {
 
         return items.length === 0
             ? []
-            : [title, ...items.map((supply) => `• ${supply.name}${supply.notes ? ` (${supply.notes})` : ''}`), ''];
+            : [
+                title,
+                ...items.map((supply) => {
+                    let line = `• ${supply.name}`;
+                    if (supply.purchase_quantity) {
+                        line += ` (${supply.purchase_quantity})`;
+                    } else if (supply.notes) {
+                        line += ` (${supply.notes})`;
+                    }
+                    return line;
+                }),
+                '',
+            ];
     };
 
     const message = [
@@ -662,6 +674,23 @@ function confirmDeleteSupply() {
                             >
                                 {{ supply.notes }}
                             </v-alert>
+
+                            <!-- Purchase quantity highlighted when low or out of stock -->
+                            <v-alert
+                                v-if="supply.purchase_quantity && (supply.status === 'low' || supply.status === 'out_of_stock')"
+                                variant="tonal"
+                                density="comfortable"
+                                class="mt-3 text-body-large font-weight-bold"
+                                icon="mdi-shopping-outline"
+                                :type="supply.status === 'low' ? 'warning' : 'error'"
+                            >
+                                A comprar: {{ supply.purchase_quantity }}
+                            </v-alert>
+
+                            <!-- Purchase quantity as subtitle when sufficient -->
+                            <p v-else-if="supply.purchase_quantity" class="text-body-medium text-medium-emphasis mt-3">
+                                📦 A comprar: {{ supply.purchase_quantity }}
+                            </p>
 
                             <p class="text-body-medium text-medium-emphasis mt-3">
                                 <template v-if="supply.updated_by">

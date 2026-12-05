@@ -19,6 +19,7 @@ const form = useForm({
     category: 'bathroom',
     sale_price: '',
     notes: '',
+    purchase_quantity: '',
     is_active: true,
 });
 
@@ -39,6 +40,7 @@ watch(
             category: props.supply?.category ?? 'bathroom',
             sale_price: props.supply?.sale_price != null ? String(props.supply.sale_price) : '',
             notes: props.supply?.notes ?? '',
+            purchase_quantity: props.supply?.purchase_quantity ?? '',
             is_active: props.supply?.is_active ?? true,
         });
         form.reset();
@@ -131,6 +133,17 @@ function submit() {
                         counter="255"
                         maxlength="255"
                         :error-messages="form.errors.notes"
+                        class="mb-2"
+                    />
+                    <v-text-field
+                        v-model="form.purchase_quantity"
+                        label="Cantidad a comprar"
+                        placeholder="Ej. 2 cajas, 10 litros, 3 paquetes"
+                        counter="100"
+                        maxlength="100"
+                        hint="Opcional. Referencia para cuando toque resurtir."
+                        persistent-hint
+                        :error-messages="form.errors.purchase_quantity"
                         class="mb-2"
                     />
                     <v-switch

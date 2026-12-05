@@ -29,6 +29,7 @@ class SupplyFactory extends Factory
             'status' => SupplyStatus::Sufficient,
             'sale_price' => null,
             'notes' => null,
+            'purchase_quantity' => null,
             'is_active' => true,
         ];
     }
@@ -55,6 +56,13 @@ class SupplyFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'is_active' => false,
+        ]);
+    }
+
+    public function withPurchaseQuantity(string $quantity): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'purchase_quantity' => $quantity,
         ]);
     }
 }

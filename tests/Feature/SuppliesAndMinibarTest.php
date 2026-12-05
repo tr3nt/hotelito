@@ -235,6 +235,38 @@ class SuppliesAndMinibarTest extends TestCase
         $this->assertCount(1, Supply::query()->sellableFromMinibar()->get());
     }
 
+    public function test_purchase_quantity_can_be_set_on_creation_and_updated(): void
+    {
+        $this->actingAs($this->owner)
+            ->post(route('app.supplies.store'), $this->supplyPayload(['name' => 'Papel higiénico', 'purchase_quantity' => '3 cajas de 24']))
+            ->assertSessionHasNoErrors();
+
+        $supply = Supply::query()->where('name', 'Papel higiénico')->firstOrFail();
+
+        $this->assertSame('3 cajas de 24', $supply->purchase_quantity);
+
+        $this->put(route('app.supplies.update', $supply), $this->supplyPayload(['name' => 'Papel higiénico', 'purchase_quantity' => '2 paquetes']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('2 paquetes', $supply->fresh()->purchase_quantity);
+    }
+
+    public function test_purchase_quantity_is_optional_and_can_be_null(): void
+    {
+        $this->actingAs($this->owner)
+            ->post(route('app.supplies.store'), $this->supplyPayload(['name' => 'Toallas', 'purchase_quantity' => null]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull(Supply::query()->where('name', 'Toallas')->firstOrFail()->purchase_quantity);
+
+        $supply = Supply::factory()->for($this->hotelA)->create();
+
+        $this->put(route('app.supplies.update', $supply), $this->supplyPayload(['purchase_quantity' => '']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull($supply->fresh()->purchase_quantity);
+    }
+
     public function test_creating_a_supply_without_data_shows_each_required_message(): void
     {
         $this->actingAs($this->owner)
@@ -258,6 +290,7 @@ class SuppliesAndMinibarTest extends TestCase
             'unknown category' => [['category' => 'comida'], 'category', 'La categoría elegida no es válida. Elige una de la lista.'],
             'name too long' => [['name' => str_repeat('a', 121)], 'name', 'El nombre es muy largo, usa máximo 120 caracteres.'],
             'note too long' => [['notes' => str_repeat('a', 256)], 'notes', 'La nota es muy larga, usa máximo 255 caracteres.'],
+            'purchase quantity too long' => [['purchase_quantity' => str_repeat('a', 101)], 'purchase_quantity', 'La cantidad a comprar es muy larga, usa máximo 100 caracteres.'],
         ];
     }
 
