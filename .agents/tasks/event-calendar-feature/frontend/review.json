@@ -1,0 +1,12 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": "space-type-prop-mismatch",
+      "severity": "HIGH",
+      "title": "Space type prop path mismatch",
+      "description": "Component reads `space.space_type?.name` but SpaceResource serializes it as `space_type_name`. Update the component to access `space.space_type_name` directly."
+    }
+  ],
+  "reviewDoc": "/var/www/hotelito/.agents/tasks/event-calendar-feature/frontend/2026-12-06-031757-review.md"
+}

@@ -119,7 +119,7 @@ function eventLabel(booking) {
                     <div class="rack-label" role="rowheader">
                         <strong class="text-title-medium">{{ space.name }}</strong>
                         <span class="text-body-medium text-medium-emphasis rack-label__type">
-                            {{ space.space_type?.name }}
+                            {{ space.spaceTypeName }}
                         </span>
                     </div>
 
