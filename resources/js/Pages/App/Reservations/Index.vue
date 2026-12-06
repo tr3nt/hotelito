@@ -11,6 +11,7 @@ import ReservationChargeFormDialog from '../../../Components/ReservationChargeFo
 import ReservationFormDialog from '../../../Components/ReservationFormDialog.vue';
 import ReservationStatementDialog from '../../../Components/ReservationStatementDialog.vue';
 import ReservationInvoiceDialog from '../../../Components/ReservationInvoiceDialog.vue';
+import SpaceEventCalendar from '../../../Components/SpaceEventCalendar.vue';
 import { addDays, formatDay } from '../../../utils/dates';
 import { formatMoney } from '../../../utils/format';
 import { roomReadiness } from '../../../utils/roomReadiness';
@@ -35,6 +36,9 @@ const props = defineProps({
     paymentTypes: { type: Array, required: true },
     invoiceStatuses: { type: Array, required: true },
     filters: { type: Object, required: true },
+    calendarSpaces: { type: Array, required: true },
+    calendarSpaceBookings: { type: Array, required: true },
+    auth: { type: Object, required: true },
 });
 
 const view = ref(props.filters.view ?? 'calendar');
@@ -359,6 +363,13 @@ const quickActions = {
             >
                 <v-btn value="calendar" prepend-icon="mdi-calendar-month-outline">Calendario</v-btn>
                 <v-btn value="list" prepend-icon="mdi-format-list-bulleted">Listado</v-btn>
+                <v-btn 
+                    v-if="auth.hotel.has_spaces"
+                    value="events" 
+                    prepend-icon="mdi-party-popper"
+                >
+                    Eventos
+                </v-btn>
             </v-btn-toggle>
 
             <div v-show="view === 'calendar'" :class="{ 'is-loading': loading }" class="view-panel">
@@ -580,6 +591,16 @@ const quickActions = {
                         />
                     </div>
                 </v-card>
+            </div>
+
+            <div v-show="view === 'events'" :class="{ 'is-loading': loading }" class="view-panel">
+                <SpaceEventCalendar
+                    :calendar="calendar"
+                    :spaces="calendarSpaces"
+                    :space-bookings="calendarSpaceBookings"
+                    :today="today"
+                    @navigate="navigateCalendar"
+                />
             </div>
         </template>
 
