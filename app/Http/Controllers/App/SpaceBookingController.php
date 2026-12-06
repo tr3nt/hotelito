@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\App\StoreSpaceBookingRequest;
 use App\Http\Requests\App\UpdateSpaceBookingRequest;
 use App\Http\Requests\App\UpdateSpaceBookingStatusRequest;
+use App\Http\Resources\SpaceBookingCalendarResource;
 use App\Http\Resources\SpaceBookingResource;
 use App\Http\Resources\SpaceResource;
 use App\Models\Space;
@@ -20,6 +21,7 @@ use App\Models\SpaceBooking;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -98,6 +100,59 @@ class SpaceBookingController extends Controller
 
         return back(fallback: route('app.space-bookings.index'))
             ->with('success', __('spaces.status_updated', ['name' => $booking->event_name, 'status' => mb_strtolower($booking->status->label())]));
+    }
+
+    /**
+     * JSON calendar data: active spaces and their events within a date range.
+     * Returns lightweight space and booking data for the calendar view on the reservations page.
+     */
+    public function calendarData(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $hotel = $user->hotel;
+
+        $start = $request->string('start')?->toString();
+        $end = $request->string('end')?->toString();
+
+        // Validate date format
+        if (! $start || ! CarbonImmutable::canBeCreatedFromFormat($start, 'Y-m-d')) {
+            return response()->json(['calendarSpaces' => [], 'calendarSpaceBookings' => []], 400);
+        }
+
+        if (! $end || ! CarbonImmutable::canBeCreatedFromFormat($end, 'Y-m-d')) {
+            return response()->json(['calendarSpaces' => [], 'calendarSpaceBookings' => []], 400);
+        }
+
+        // If the hotel has no spaces, return empty arrays without queries.
+        if (! $hotel->spaces()->exists()) {
+            return response()->json(['calendarSpaces' => [], 'calendarSpaceBookings' => []]);
+        }
+
+        $startDate = CarbonImmutable::createFromFormat('!Y-m-d', $start);
+        $endDate = CarbonImmutable::createFromFormat('!Y-m-d', $end);
+
+        // Active spaces ordered by name
+        $spaces = Space::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->with('spaceType')
+            ->get();
+
+        // Space bookings in date range, excluding cancelled, ordered by date and time
+        $bookings = SpaceBooking::query()
+            ->whereBetween('event_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereNot('status', SpaceBookingStatus::Cancelled)
+            ->orderBy('event_date')
+            ->orderBy('start_time')
+            ->with('payments')
+            ->withSum('payments', 'amount')
+            ->get();
+
+        return response()->json([
+            'calendarSpaces' => SpaceResource::collection($spaces)->resolve($request),
+            'calendarSpaceBookings' => SpaceBookingCalendarResource::collection($bookings)->resolve($request),
+        ]);
     }
 
     /**

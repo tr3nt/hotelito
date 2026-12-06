@@ -143,6 +143,14 @@ class Hotel extends Model
     }
 
     /**
+     * @return HasMany<Space, $this>
+     */
+    public function spaces(): HasMany
+    {
+        return $this->hasMany(Space::class);
+    }
+
+    /**
      * The first owner of the hotel, the person who contracted the service.
      *
      * @return HasOne<User, $this>

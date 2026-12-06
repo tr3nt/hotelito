@@ -124,6 +124,8 @@ Route::prefix('app')
                     ->only(['index', 'store', 'update', 'destroy']);
             });
             // Events in those spaces: front-desk work, open to every role that can access it.
+            Route::get('/space-bookings/calendar', [SpaceBookingController::class, 'calendarData'])
+                ->name('space-bookings.calendar');
             Route::patch('/space-bookings/{spaceBooking}/status', [SpaceBookingController::class, 'updateStatus'])
                 ->name('space-bookings.status.update');
             Route::post('/space-bookings/{spaceBooking}/payments', [SpaceBookingPaymentController::class, 'store'])

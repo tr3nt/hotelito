@@ -618,4 +618,177 @@ class SpacesAndEventsTest extends TestCase
 
         $this->assertSame('Tarjeta', $payment->method->label());
     }
+
+    // Calendar data endpoint
+
+    public function test_the_calendar_endpoint_returns_active_spaces_and_events_in_range(): void
+    {
+        $space1 = $this->space(attributes: ['name' => 'Salón A', 'is_active' => true]);
+        $space2 = $this->space(attributes: ['name' => 'Salón B', 'is_active' => true]);
+        $space3 = $this->space(attributes: ['name' => 'Jardín', 'is_active' => false]);
+
+        $bookingInRange = $this->bookingOf($space1, '14:00:00', '22:00:00', SpaceBookingStatus::Confirmed, '2026-12-15');
+        $bookingOutOfRange = $this->bookingOf($space1, '14:00:00', '22:00:00', SpaceBookingStatus::Confirmed, '2026-12-25');
+        $cancelledBooking = $this->bookingOf($space2, '10:00:00', '14:00:00', SpaceBookingStatus::Cancelled, '2026-12-15');
+
+        $response = $this->actingAs($this->receptionist)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21']);
+
+        $response
+            ->assertOk()
+            ->assertJson([
+                'calendarSpaces' => [
+                    ['id' => $space1->id, 'name' => 'Salón A'],
+                    ['id' => $space2->id, 'name' => 'Salón B'],
+                ],
+            ])
+            ->assertJsonCount(2, 'calendarSpaces')
+            ->assertJsonCount(1, 'calendarSpaceBookings')
+            ->assertJson([
+                'calendarSpaceBookings' => [
+                    ['id' => $bookingInRange->id, 'space_id' => $space1->id, 'event_name' => 'Evento de prueba', 'start_time' => '14:00', 'end_time' => '22:00'],
+                ],
+            ]);
+
+        $data = json_decode($response->getContent(), true);
+        $this->assertFalse(
+            collect($data['calendarSpaceBookings'])
+                ->pluck('id')
+                ->contains($cancelledBooking->id),
+            'Cancelled bookings should not be included'
+        );
+    }
+
+    public function test_the_calendar_endpoint_respects_multi_tenant_isolation(): void
+    {
+        $spaceA = $this->space($this->hotelA);
+        $spaceB = $this->space($this->hotelB);
+        $bookingA = $this->bookingOf($spaceA, '14:00:00', '22:00:00', SpaceBookingStatus::Confirmed, '2026-12-15');
+        $bookingB = $this->bookingOf($spaceB, '14:00:00', '22:00:00', SpaceBookingStatus::Confirmed, '2026-12-15');
+
+        // Owner of hotel A sees only their space and booking
+        $this->actingAs($this->owner)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21'])
+            ->assertOk()
+            ->assertJsonCount(1, 'calendarSpaces')
+            ->assertJsonCount(1, 'calendarSpaceBookings')
+            ->assertJson([
+                'calendarSpaces' => [['id' => $spaceA->id]],
+                'calendarSpaceBookings' => [['id' => $bookingA->id]],
+            ]);
+
+        // Owner of hotel B sees only their space and booking
+        $this->actingAs($this->ownerB)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21'])
+            ->assertOk()
+            ->assertJsonCount(1, 'calendarSpaces')
+            ->assertJsonCount(1, 'calendarSpaceBookings')
+            ->assertJson([
+                'calendarSpaces' => [['id' => $spaceB->id]],
+                'calendarSpaceBookings' => [['id' => $bookingB->id]],
+            ]);
+    }
+
+    public function test_the_calendar_endpoint_returns_empty_arrays_when_hotel_has_no_spaces(): void
+    {
+        $otherHotel = Hotel::factory()->create();
+        $userWithoutSpaces = User::factory()->for($otherHotel)->role(UserRole::Owner)->create();
+
+        $this->actingAs($userWithoutSpaces)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21'])
+            ->assertOk()
+            ->assertJson([
+                'calendarSpaces' => [],
+                'calendarSpaceBookings' => [],
+            ]);
+    }
+
+    public function test_the_calendar_endpoint_validates_date_format(): void
+    {
+        $this->actingAs($this->receptionist)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => 'invalid', 'end' => '2026-12-21'])
+            ->assertStatus(400);
+
+        $this->actingAs($this->receptionist)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => 'invalid'])
+            ->assertStatus(400);
+
+        $this->actingAs($this->receptionist)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14'])
+            ->assertStatus(400);
+    }
+
+    public function test_the_calendar_endpoint_respects_permissions(): void
+    {
+        $this->space();
+
+        $this->actingAs($this->housekeeper)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21'])
+            ->assertForbidden();
+
+        $this->actingAs($this->receptionist)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21'])
+            ->assertOk();
+
+        $this->actingAs($this->manager)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21'])
+            ->assertOk();
+    }
+
+    public function test_the_calendar_endpoint_includes_payment_data(): void
+    {
+        $space = $this->space();
+        $booking = $this->bookingOf($space, '14:00:00', '22:00:00', SpaceBookingStatus::Confirmed, '2026-12-15');
+
+        $this->actingAs($this->receptionist)
+            ->post(route('app.space-bookings.payments.store', $booking), ['method' => 'cash', 'amount' => 3000]);
+
+        $response = $this->actingAs($this->receptionist)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21'])
+            ->assertOk()
+            ->assertJson([
+                'calendarSpaceBookings' => [
+                    [
+                        'id' => $booking->id,
+                        'total_amount' => 8000,
+                        'paid_amount' => 3000,
+                        'balance_due' => 5000,
+                    ],
+                ],
+            ]);
+    }
+
+    public function test_the_calendar_endpoint_orders_spaces_by_name_and_bookings_by_date_and_time(): void
+    {
+        $spaceZ = $this->space(attributes: ['name' => 'Zen Garden']);
+        $spaceA = $this->space(attributes: ['name' => 'Auditorio']);
+        $spaceM = $this->space(attributes: ['name' => 'Main Hall']);
+
+        $this->bookingOf($spaceM, '20:00:00', '23:00:00', SpaceBookingStatus::Confirmed, '2026-12-15');
+        $this->bookingOf($spaceM, '14:00:00', '18:00:00', SpaceBookingStatus::Confirmed, '2026-12-15');
+        $this->bookingOf($spaceM, '14:00:00', '18:00:00', SpaceBookingStatus::Confirmed, '2026-12-14');
+
+        $response = $this->actingAs($this->receptionist)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21']);
+
+        $spaces = $response->json('calendarSpaces');
+        $this->assertSame(['Auditorio', 'Main Hall', 'Zen Garden'], array_map(fn ($s) => $s['name'], $spaces));
+
+        $bookings = $response->json('calendarSpaceBookings');
+        $this->assertSame(['2026-12-14', '2026-12-15', '2026-12-15'], array_map(fn ($b) => $b['event_date'], $bookings));
+        $this->assertSame(['14:00', '14:00', '20:00'], array_map(fn ($b) => $b['start_time'], $bookings));
+    }
+
+    public function test_the_calendar_endpoint_excludes_inactive_spaces(): void
+    {
+        $active = $this->space(attributes: ['name' => 'Active', 'is_active' => true]);
+        $inactive = $this->space(attributes: ['name' => 'Inactive', 'is_active' => false]);
+
+        $response = $this->actingAs($this->receptionist)
+            ->json('GET', route('app.space-bookings.calendar'), ['start' => '2026-12-14', 'end' => '2026-12-21']);
+
+        $spaces = $response->json('calendarSpaces');
+        $this->assertCount(1, $spaces);
+        $this->assertSame('Active', $spaces[0]['name']);
+    }
 }
