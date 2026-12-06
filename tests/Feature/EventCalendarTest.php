@@ -578,7 +578,7 @@ class EventCalendarTest extends TestCase
             $space = $this->createSpace($this->hotelA, ['name' => "Salón $i", 'is_active' => true]);
             for ($j = 1; $j <= 3; $j++) {
                 $this->createBooking($space, [
-                    'event_date' => '2026-12-' . (5 + $j),
+                    'event_date' => '2026-12-'.(5 + $j),
                     'status' => SpaceBookingStatus::Confirmed,
                 ]);
             }
