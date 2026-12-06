@@ -61,6 +61,20 @@ Pendiente → Confirmada → Hospedado → Finalizada. También existen Cancelad
 3. Si el huésped no llegó: **No se presentó** y confirma con **Marcar**.
 4. En ambos casos las fechas quedan libres en el calendario.
 
+### Facturación (opcional)
+1. Abre el detalle de la reserva. En la sección **Facturación** verás el botón **Agregar factura** (si no requiere) o **Editar factura** (si ya está configurada).
+2. En el diálogo de facturación activa **Esta reserva requiere factura** si necesitas facturar.
+3. Si la activas, elige el **Estado de facturación**: **Pendiente por facturar** (aún no emitida) o **Facturada** (ya emitida).
+4. Opcionalmente agrega el **Folio de factura** (referencia de tu sistema de facturación).
+5. En **Datos fiscales del huésped** aparecen el **RFC**, **Razón social**, **Código postal fiscal**, **Régimen fiscal** y **Uso de CFDI** del huésped (si están completos). Un botón **Copiar datos fiscales** copia todo al portapapeles para pegarlo en tu portal del SAT o sistema de facturación.
+6. Si faltan datos fiscales, edita la ficha del huésped en **Huéspedes** (sección **Datos fiscales (opcional)**).
+7. Pulsa **Guardar facturación**.
+
+### Filtrar por estado de facturación
+1. En el **Listado** de reservas, en la barra de **Filtros**, usa el selector **Factura** para filtrar: **Todas**, **Pendiente por facturar** o **Facturada**.
+2. Cada reserva con facturación requerida muestra un chip con su estado (ámbar si está **Pendiente**, verde si está **Facturada**).
+3. Al tocar el chip de facturación puedes editar el estado rápidamente.
+
 Pantalla para abrir con `navigate_to_section`: `reservations`.
 
 ## rooms
@@ -167,7 +181,7 @@ Roles: Dueño y Encargado crean, editan, activan y eliminan temporadas. Recepcio
 Pantalla para abrir con `navigate_to_section`: `seasonal_rates`.
 
 ## guests
-Directorio de huéspedes: alta, búsqueda, VIP y contacto por WhatsApp.
+Directorio de huéspedes: alta, búsqueda, VIP, contacto por WhatsApp y datos fiscales.
 
 Roles: Dueño, Encargado y Recepcionista registran y editan huéspedes. Solo Dueño y Encargado pueden eliminarlos.
 
@@ -175,12 +189,13 @@ Roles: Dueño, Encargado y Recepcionista registran y editan huéspedes. Solo Due
 1. Menú **Huéspedes** → **Nuevo huésped**.
 2. Llena **Nombre(s)**, **Apellidos** y **País**. Opcionales: **Ciudad**, **Teléfono**, **Correo electrónico**, **Tipo de identificación** y **Número**, y **Notas** (preferencias, alergias).
 3. Activa **Huésped VIP** si quieres que aparezca con la insignia VIP.
-4. Pulsa **Registrar huésped**.
+4. Despliega **Datos fiscales (opcional)** e ingresa **RFC**, **Razón social**, **Código postal fiscal**, **Régimen fiscal** y **Uso de CFDI** si necesitas facturar (todos opcionales).
+5. Pulsa **Registrar huésped**.
 
 ### Buscar y revisar
 1. En **Huéspedes** usa **Buscar por nombre, teléfono, correo o identificación**.
 2. Activa **Solo VIP** para ver solo a los VIP. **Limpiar** quita los filtros.
-3. Ícono de ojo: abre el detalle con contacto, notas e **Historial de estancias**.
+3. Ícono de ojo: abre el detalle con contacto, notas, datos fiscales e **Historial de estancias**.
 4. Ícono de lápiz: editar. Ícono de basura (solo Dueño y Encargado): eliminar; su historial de estancias se conserva.
 
 ### Contactar por WhatsApp

@@ -10,6 +10,7 @@ import PaymentFormDialog from '../../../Components/PaymentFormDialog.vue';
 import ReservationChargeFormDialog from '../../../Components/ReservationChargeFormDialog.vue';
 import ReservationFormDialog from '../../../Components/ReservationFormDialog.vue';
 import ReservationStatementDialog from '../../../Components/ReservationStatementDialog.vue';
+import ReservationInvoiceDialog from '../../../Components/ReservationInvoiceDialog.vue';
 import { addDays, formatDay } from '../../../utils/dates';
 import { formatMoney } from '../../../utils/format';
 import { roomReadiness } from '../../../utils/roomReadiness';
@@ -32,12 +33,14 @@ const props = defineProps({
     chargeCategories: { type: Array, required: true },
     hotelContact: { type: Object, required: true },
     paymentTypes: { type: Array, required: true },
+    invoiceStatuses: { type: Array, required: true },
     filters: { type: Object, required: true },
 });
 
 const view = ref(props.filters.view ?? 'calendar');
 const search = ref(props.filters.search ?? '');
 const status = ref(props.filters.status ?? null);
+const invoiceStatus = ref(props.filters.invoice_status ?? null);
 const loading = ref(false);
 
 /**
@@ -52,6 +55,9 @@ function visit({ startDate = props.calendar.start_date, page = 1, only }) {
     }
     if (status.value !== null) {
         params.status = status.value;
+    }
+    if (invoiceStatus.value !== null) {
+        params.invoice_status = invoiceStatus.value;
     }
     if (search.value.trim() !== '') {
         params.search = search.value.trim();
@@ -99,14 +105,16 @@ watch(search, () => {
     searchTimer = setTimeout(() => visit({ only: listProps }), 300);
 });
 watch(status, () => visit({ only: listProps }));
+watch(invoiceStatus, () => visit({ only: listProps }));
 
 onBeforeUnmount(() => clearTimeout(searchTimer));
 
-const hasFilters = computed(() => search.value.trim() !== '' || status.value !== null);
+const hasFilters = computed(() => search.value.trim() !== '' || status.value !== null || invoiceStatus.value !== null);
 
 function clearFilters() {
     search.value = '';
     status.value = null;
+    invoiceStatus.value = null;
 }
 
 const headers = [
@@ -273,6 +281,7 @@ const deleteChargeOpen = ref(false);
 const deletingCharge = ref(null);
 const deletingChargeBusy = ref(false);
 const statementOpen = ref(false);
+const invoiceDialogOpen = ref(false);
 
 function askDeleteCharge(charge) {
     deletingCharge.value = charge;
@@ -386,13 +395,24 @@ const quickActions = {
                                 autocomplete="off"
                             />
                         </v-col>
-                        <v-col cols="12" sm="8" md="4">
+                        <v-col cols="12" sm="6" md="2">
                             <v-select
                                 v-model="status"
                                 :items="statuses"
                                 item-title="label"
                                 item-value="value"
                                 label="Estado"
+                                clearable
+                                hide-details
+                            />
+                        </v-col>
+                        <v-col cols="12" sm="6" md="2">
+                            <v-select
+                                v-model="invoiceStatus"
+                                :items="invoiceStatuses"
+                                item-title="label"
+                                item-value="value"
+                                label="Factura"
                                 clearable
                                 hide-details
                             />
@@ -494,9 +514,22 @@ const quickActions = {
                         </template>
 
                         <template #item.status="{ item }">
-                            <v-chip :color="item.status_color" variant="flat" size="small" class="font-weight-bold">
-                                {{ item.status_label }}
-                            </v-chip>
+                            <div class="d-flex flex-wrap ga-1 align-center">
+                                <v-chip :color="item.status_color" variant="flat" size="small" class="font-weight-bold">
+                                    {{ item.status_label }}
+                                </v-chip>
+                                <v-chip
+                                    v-if="item.requires_invoice"
+                                    :color="item.invoice_status_color"
+                                    variant="flat"
+                                    size="x-small"
+                                    class="font-weight-bold cursor-pointer"
+                                    @click="openDetail(item)"
+                                    :title="`Haz clic para editar la facturación`"
+                                >
+                                    {{ item.invoice_status_label }}
+                                </v-chip>
+                            </div>
                         </template>
 
                         <template #item.actions="{ item }">
@@ -569,9 +602,11 @@ const quickActions = {
             @add-charge="chargeFormOpen = true"
             @delete-charge="askDeleteCharge"
             @show-statement="statementOpen = true"
+            @edit-invoice="invoiceDialogOpen = true"
         />
         <ReservationChargeFormDialog v-model="chargeFormOpen" :reservation="detailReservation" :categories="chargeCategories" />
         <ReservationStatementDialog v-model="statementOpen" :reservation="detailReservation" :hotel="hotelContact" />
+        <ReservationInvoiceDialog v-model="invoiceDialogOpen" :reservation="detailReservation" />
         <ConfirmDialog
             v-model="deleteChargeOpen"
             title="¿Quitar este cargo?"

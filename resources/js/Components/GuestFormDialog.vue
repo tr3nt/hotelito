@@ -25,6 +25,11 @@ const form = useForm({
     city: '',
     notes: '',
     is_vip: false,
+    rfc: '',
+    business_name: '',
+    fiscal_zip_code: '',
+    tax_regime: '',
+    cfdi_use: '',
 });
 
 const isEditing = computed(() => props.guest !== null);
@@ -49,6 +54,11 @@ watch(
             city: props.guest?.city ?? '',
             notes: props.guest?.notes ?? '',
             is_vip: props.guest?.is_vip ?? false,
+            rfc: props.guest?.rfc ?? '',
+            business_name: props.guest?.business_name ?? '',
+            fiscal_zip_code: props.guest?.fiscal_zip_code ?? '',
+            tax_regime: props.guest?.tax_regime ?? '',
+            cfdi_use: props.guest?.cfdi_use ?? '',
         });
         form.reset();
     },
@@ -194,6 +204,65 @@ function submit() {
                         persistent-hint
                         :error-messages="form.errors.is_vip"
                     />
+
+                    <v-expansion-panels class="mt-6">
+                        <v-expansion-panel
+                            title="Datos fiscales (opcional)"
+                            prepend-icon="mdi-receipt-text-outline"
+                            value="fiscal"
+                        >
+                            <template #text>
+                                <v-row dense>
+                                    <v-col cols="12" sm="6">
+                                        <v-text-field
+                                            v-model="form.rfc"
+                                            label="RFC"
+                                            placeholder="AAA000000XXX0"
+                                            hint="Registro Federal del Contribuyente"
+                                            persistent-hint
+                                            :error-messages="form.errors.rfc"
+                                        />
+                                    </v-col>
+                                    <v-col cols="12" sm="6">
+                                        <v-text-field
+                                            v-model="form.business_name"
+                                            label="Razón social"
+                                            placeholder="Empresa S.A. de C.V."
+                                            :error-messages="form.errors.business_name"
+                                        />
+                                    </v-col>
+                                    <v-col cols="12" sm="6">
+                                        <v-text-field
+                                            v-model="form.fiscal_zip_code"
+                                            label="Código postal fiscal"
+                                            placeholder="28001"
+                                            :error-messages="form.errors.fiscal_zip_code"
+                                        />
+                                    </v-col>
+                                    <v-col cols="12" sm="6">
+                                        <v-text-field
+                                            v-model="form.tax_regime"
+                                            label="Régimen fiscal"
+                                            placeholder="Ej: PF, PM, PM (opcional)"
+                                            hint="PF=Persona Física, PM=Persona Moral"
+                                            persistent-hint
+                                            :error-messages="form.errors.tax_regime"
+                                        />
+                                    </v-col>
+                                    <v-col cols="12">
+                                        <v-text-field
+                                            v-model="form.cfdi_use"
+                                            label="Uso de CFDI"
+                                            placeholder="Ej: G03, S01, etc."
+                                            hint="Código de uso del CFDI (opcional)"
+                                            persistent-hint
+                                            :error-messages="form.errors.cfdi_use"
+                                        />
+                                    </v-col>
+                                </v-row>
+                            </template>
+                        </v-expansion-panel>
+                    </v-expansion-panels>
                 </v-form>
             </v-card-text>
 

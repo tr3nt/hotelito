@@ -115,6 +115,7 @@ class ReservationController extends Controller
             'paymentMethods' => PaymentMethod::options(),
             'chargeCategories' => ChargeCategory::options(),
             'paymentTypes' => PaymentType::options(),
+            'invoiceStatuses' => InvoiceStatus::options(),
             'filters' => [
                 'view' => $request->query('view') === 'list' ? 'list' : 'calendar',
                 'status' => $status?->value,

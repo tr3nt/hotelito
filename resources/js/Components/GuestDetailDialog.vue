@@ -62,6 +62,11 @@ const identification = computed(() => {
 
     return [props.guest.document_type_label, props.guest.document_number].filter(Boolean).join(' · ');
 });
+
+const hasFiscalData = computed(() => {
+    return !!(props.guest?.rfc || props.guest?.business_name || props.guest?.fiscal_zip_code || 
+        props.guest?.tax_regime || props.guest?.cfdi_use);
+});
 </script>
 
 <template>
@@ -125,6 +130,49 @@ const identification = computed(() => {
                 <h3 class="text-title-medium font-weight-bold mt-4 mb-2">Preferencias y notas</h3>
                 <p v-if="guest.notes" class="text-body-large notes-text">{{ guest.notes }}</p>
                 <p v-else class="text-body-large text-medium-emphasis">Aún no hay notas para este huésped.</p>
+
+                <v-expansion-panels v-if="hasFiscalData" class="mt-6">
+                    <v-expansion-panel
+                        title="Datos fiscales"
+                        prepend-icon="mdi-receipt-text-outline"
+                        value="fiscal"
+                    >
+                        <template #text>
+                            <v-list lines="two" class="pa-0" bg-color="transparent">
+                                <v-list-item
+                                    v-if="guest.rfc"
+                                    prepend-icon="mdi-identifier"
+                                    title="RFC"
+                                    :subtitle="guest.rfc"
+                                />
+                                <v-list-item
+                                    v-if="guest.business_name"
+                                    prepend-icon="mdi-domain"
+                                    title="Razón social"
+                                    :subtitle="guest.business_name"
+                                />
+                                <v-list-item
+                                    v-if="guest.fiscal_zip_code"
+                                    prepend-icon="mdi-mailbox-outline"
+                                    title="Código postal fiscal"
+                                    :subtitle="guest.fiscal_zip_code"
+                                />
+                                <v-list-item
+                                    v-if="guest.tax_regime"
+                                    prepend-icon="mdi-file-document-outline"
+                                    title="Régimen fiscal"
+                                    :subtitle="guest.tax_regime"
+                                />
+                                <v-list-item
+                                    v-if="guest.cfdi_use"
+                                    prepend-icon="mdi-receipt-text-check-outline"
+                                    title="Uso de CFDI"
+                                    :subtitle="guest.cfdi_use"
+                                />
+                            </v-list>
+                        </template>
+                    </v-expansion-panel>
+                </v-expansion-panels>
 
                 <h3 class="text-title-medium font-weight-bold mt-6 mb-2">Historial de estancias</h3>
                 <v-skeleton-loader v-if="staysLoading" type="list-item-two-line, list-item-two-line" />

@@ -15,7 +15,7 @@ const props = defineProps({
     today: { type: String, required: true },
 });
 
-const emit = defineEmits(['update:modelValue', 'edit', 'transition', 'register-payment', 'delete-payment', 'add-charge', 'delete-charge', 'show-statement']);
+const emit = defineEmits(['update:modelValue', 'edit', 'transition', 'register-payment', 'delete-payment', 'add-charge', 'delete-charge', 'show-statement', 'edit-invoice']);
 
 const { smAndUp } = useDisplay();
 const can = usePermissions();
@@ -219,6 +219,38 @@ const confirmationUrl = computed(() => {
                         </template>
                     </v-list-item>
                 </v-list>
+
+                <!-- Invoice Section -->
+                <div class="d-flex flex-wrap align-center justify-space-between ga-2 mt-6 mb-2">
+                    <h3 class="text-title-medium font-weight-bold">Facturación</h3>
+                    <v-btn
+                        v-if="reservation.is_editable"
+                        color="primary"
+                        variant="tonal"
+                        prepend-icon="mdi-receipt-text-outline"
+                        @click="emit('edit-invoice', reservation)"
+                    >
+                        {{ reservation.requires_invoice ? 'Editar factura' : 'Agregar factura' }}
+                    </v-btn>
+                </div>
+                <v-card v-if="reservation.requires_invoice" variant="tonal" color="secondary" class="pa-4 mb-6">
+                    <div class="d-flex align-center justify-space-between mb-2">
+                        <span class="text-body-large font-weight-bold">Estado de facturación:</span>
+                        <v-chip :color="reservation.invoice_status_color" variant="flat" class="font-weight-bold">
+                            {{ reservation.invoice_status_label }}
+                        </v-chip>
+                    </div>
+                    <div v-if="reservation.invoice_folio" class="text-body-medium">
+                        <strong>Folio:</strong> {{ reservation.invoice_folio }}
+                    </div>
+                    <div v-if="reservation.invoiced_at" class="text-body-medium text-medium-emphasis">
+                        Facturado el {{ formatDateTime(reservation.invoiced_at) }}
+                    </div>
+                </v-card>
+                <p v-else class="text-body-large text-medium-emphasis mb-6">
+                    Esta reserva no requiere factura.
+                </p>
+
                 <div class="d-flex flex-wrap align-center justify-space-between ga-2 mt-6 mb-2">
                     <h3 class="text-title-medium font-weight-bold">Pagos y devoluciones</h3>
                     <v-btn
