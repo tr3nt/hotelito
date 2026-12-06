@@ -215,6 +215,43 @@ Roles: Dueño, Encargado y Recepcionista registran pagos y ven la caja. Solo Due
 
 Pantalla para abrir con `navigate_to_section`: `payments`.
 
+## cash_shifts
+Abrir y cerrar turnos de caja con fondo inicial, resumen en vivo de pagos en efectivo/tarjeta/transferencia, y cuadre final.
+
+Roles: Dueño, Encargado y Recepcionista abren y cierran turnos. Limpieza / Camarista no accede a esta sección.
+
+### Abrir un turno
+1. Menú **Caja / Finanzas** → pestaña **Corte de caja**.
+2. Si no hay turno abierto, toca **Abrir turno**.
+3. Escribe el **Fondo inicial en efectivo** (cantidad en pesos mexicanos) y pulsa **Abrir turno**.
+4. El sistema empieza a registrar todos los pagos en efectivo, tarjeta y transferencia del turno.
+
+### Monitorear el turno abierto
+1. En la pantalla **Corte de caja** verás:
+   - Quién abrió el turno, a qué hora y con cuánto fondo inicial.
+   - **Resumen en vivo** con tres tarjetas: **Efectivo esperado en caja** (fondo inicial + pagos en efectivo netos del turno), **Tarjeta** y **Transferencia**.
+2. Estos montos se actualizan con cada pago registrado en reservas o eventos.
+
+### Cerrar un turno
+1. Cuando termina el turno, toca **Cerrar turno** en la misma pantalla.
+2. Cuenta el efectivo físico que hay en la caja y escribe el **Efectivo contado físicamente**.
+3. El sistema muestra en vivo la **Diferencia**: **Cuadrado** (coincide), **Faltante** (hay menos), o **Sobrante** (hay más).
+4. Opcionales: agrega **Notas del cierre** (por ejemplo si sabes a qué se debe una diferencia).
+5. Pulsa **Cerrar turno**. El turno queda registrado en el **Historial de cortes**.
+
+### Historial de cortes
+1. En la misma pantalla, bajo la sección de turno actual, está la tabla de cortes cerrados.
+2. Para cada corte ves:
+   - Fecha y hora de apertura.
+   - Quién abrió y quién cerró.
+   - Fondo inicial, efectivo esperado y contado.
+   - Montos de tarjeta y transferencia.
+   - Un chip de **Diferencia** indicando si cuadró (verde), faltó (rojo) o sobró (ámbar).
+   - Las notas, si las hay.
+3. Puedes filtrar y paginar a través del historial.
+
+Pantalla para abrir con `navigate_to_section`: `cash_shifts`.
+
 ## expenses_and_balance
 Gastos operativos del hotel y balance del mes.
 

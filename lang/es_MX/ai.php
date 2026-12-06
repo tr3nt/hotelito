@@ -82,6 +82,7 @@ return [
         'manage_supplies' => 'agregar un insumo o cambiar su estado (semáforo)',
         'add_room' => 'crear una habitación',
         'record_expense' => 'registrar un gasto',
+        'cash_shift' => 'abrir o cerrar un turno de caja',
     ],
     'sections' => [
         'dashboard' => 'Inicio',
@@ -94,6 +95,7 @@ return [
         'seasonal_rates' => 'Temporadas',
         'guests' => 'Huéspedes',
         'payments' => 'Caja / Finanzas',
+        'cash_shifts' => 'Corte de caja por turno',
         'expenses' => 'Gastos',
         'balance' => 'Balance',
         'staff' => 'Personal',

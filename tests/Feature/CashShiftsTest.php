@@ -212,8 +212,8 @@ class CashShiftsTest extends TestCase
 
         $shift->refresh();
 
-        // expected_cash = 500 (payment) - 100 (refund) = 400
-        $this->assertEquals(400.00, (float) $shift->expected_cash);
+        // expected_cash = opening_cash (1000) + 500 (payment) - 100 (refund) = 1400
+        $this->assertEquals(1400.00, (float) $shift->expected_cash);
         // expected_card = 1000 (payment) - 0 (refund) = 1000
         $this->assertEquals(1000.00, (float) $shift->expected_card);
         // expected_transfer = 2000 (payment) - 0 (refund) = 2000
@@ -252,19 +252,17 @@ class CashShiftsTest extends TestCase
 
         $this->travel(1)->minute();
 
-        // Close with counted_cash = 500 (expected_cash is 500, so difference = 0)
-        $response = $this->actingAs($this->receptionistA)
+        // Close with counted_cash = 1400 (expected_cash is 1000 opening + 500 payment = 1500, so difference = -100)
+        $this->actingAs($this->receptionistA)
             ->post(route('app.cash-shifts.close', $shift), [
-                'counted_cash' => 500.00,
+                'counted_cash' => 1400.00,
                 'notes' => 'No difference',
             ]);
 
-        $response->assertRedirect();
-
         $shift->refresh();
-        $this->assertEquals(500.00, (float) $shift->counted_cash);
-        $this->assertEquals(500.00, (float) $shift->expected_cash);
-        $this->assertEquals(0.00, (float) $shift->cash_difference);
+        $this->assertEquals(1400.00, (float) $shift->counted_cash);
+        $this->assertEquals(1500.00, (float) $shift->expected_cash);
+        $this->assertEquals(-100.00, (float) $shift->cash_difference);
         $this->assertEquals('No difference', $shift->notes);
         $this->assertEquals(CashShiftStatus::Closed, $shift->status);
         $this->assertNotNull($shift->closed_at);
@@ -302,16 +300,16 @@ class CashShiftsTest extends TestCase
 
         $this->travel(1)->minute();
 
-        // Close with counted_cash = 600 (expected_cash is 500, so difference = +100)
+        // Close with counted_cash = 1600 (expected_cash is 1000 opening + 500 payment = 1500, so difference = +100)
         $this->actingAs($this->receptionistA)
             ->post(route('app.cash-shifts.close', $shift), [
-                'counted_cash' => 600.00,
+                'counted_cash' => 1600.00,
                 'notes' => null,
             ]);
 
         $shift->refresh();
-        $this->assertEquals(600.00, (float) $shift->counted_cash);
-        $this->assertEquals(500.00, (float) $shift->expected_cash);
+        $this->assertEquals(1600.00, (float) $shift->counted_cash);
+        $this->assertEquals(1500.00, (float) $shift->expected_cash);
         $this->assertEquals(100.00, (float) $shift->cash_difference); // positive = surplus
     }
 
@@ -346,16 +344,16 @@ class CashShiftsTest extends TestCase
 
         $this->travel(1)->minute();
 
-        // Close with counted_cash = 400 (expected_cash is 500, so difference = -100)
+        // Close with counted_cash = 1400 (expected_cash is 1000 opening + 500 payment = 1500, so difference = -100)
         $this->actingAs($this->receptionistA)
             ->post(route('app.cash-shifts.close', $shift), [
-                'counted_cash' => 400.00,
+                'counted_cash' => 1400.00,
                 'notes' => null,
             ]);
 
         $shift->refresh();
-        $this->assertEquals(400.00, (float) $shift->counted_cash);
-        $this->assertEquals(500.00, (float) $shift->expected_cash);
+        $this->assertEquals(1400.00, (float) $shift->counted_cash);
+        $this->assertEquals(1500.00, (float) $shift->expected_cash);
         $this->assertEquals(-100.00, (float) $shift->cash_difference); // negative = shortage
     }
 

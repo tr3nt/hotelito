@@ -86,6 +86,23 @@ export const guidedTours = {
             },
         ],
     },
+    cash_shift: {
+        url: '/app/cash-shifts',
+        steps: [
+            {
+                selector: '[data-tour="btn-open-shift"]',
+                title: 'Abrir turno',
+                description: 'Comienza un nuevo turno de caja registrando el fondo inicial en efectivo. Se calculan los pagos en efectivo, tarjeta y transferencia durante el turno.',
+                side: 'bottom',
+            },
+            {
+                selector: '[data-tour="btn-close-shift"]',
+                title: 'Cerrar turno',
+                description: 'Registra el efectivo que contaste físicamente en la caja. El sistema muestra si falta, sobra o está cuadrado.',
+                side: 'bottom',
+            },
+        ],
+    },
 };
 
 const WAIT_FOR_ELEMENT_MS = 2000;

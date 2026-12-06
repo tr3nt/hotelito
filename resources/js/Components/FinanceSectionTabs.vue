@@ -12,6 +12,7 @@ const can = usePermissions();
 // Expenses and the balance are only for who can manage expenses (owners and managers).
 const sections = computed(() => [
     { value: 'payments', title: 'Cobros de reservas', icon: 'mdi-cash-register', href: '/app/payments', visible: true },
+    { value: 'cash-shifts', title: 'Corte de caja', icon: 'mdi-cash-register', href: '/app/cash-shifts', visible: true },
     { value: 'expenses', title: 'Gastos operativos', icon: 'mdi-receipt-text-outline', href: '/app/expenses', visible: can.value.manage_expenses === true },
     { value: 'balance', title: 'Balance', icon: 'mdi-scale-balance', href: '/app/balance', visible: can.value.manage_expenses === true },
 ].filter((section) => section.visible));

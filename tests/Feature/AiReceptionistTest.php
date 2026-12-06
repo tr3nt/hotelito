@@ -1903,6 +1903,7 @@ class AiReceptionistTest extends TestCase
             'seasonal_rates' => ['seasonal_rates', '/app/seasonal-rates', 'Temporadas'],
             'guests' => ['guests', '/app/guests', 'Huéspedes'],
             'payments' => ['payments', '/app/payments', 'Caja / Finanzas'],
+            'cash_shifts' => ['cash_shifts', '/app/cash-shifts', 'Corte de caja por turno'],
             'expenses' => ['expenses', '/app/expenses', 'Gastos'],
             'balance' => ['balance', '/app/balance', 'Balance'],
             'staff' => ['staff', '/app/staff', 'Personal'],
@@ -1931,7 +1932,7 @@ class AiReceptionistTest extends TestCase
     public static function sectionsByRole(): array
     {
         $everyone = ['housekeeping', 'supplies'];
-        $frontDesk = ['dashboard', 'reservations', 'rooms', 'room_types', 'seasonal_rates', 'guests', 'payments', ...$everyone];
+        $frontDesk = ['dashboard', 'reservations', 'rooms', 'room_types', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', ...$everyone];
         $spacesAdmin = ['spaces', 'space_types'];
         $spaces = ['space_bookings'];
 
@@ -2370,7 +2371,7 @@ class AiReceptionistTest extends TestCase
     private function guideTopics(): array
     {
         return [
-            'reservations', 'rooms', 'spaces', 'space_bookings', 'seasonal_rates', 'guests', 'payments', 'expenses_and_balance',
+            'reservations', 'rooms', 'spaces', 'space_bookings', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', 'expenses_and_balance',
             'staff', 'housekeeping_and_supplies', 'team_and_roles', 'settings',
         ];
     }
@@ -2709,7 +2710,7 @@ class AiReceptionistTest extends TestCase
             $tools = collect($data['tools'])->keyBy('function.name');
 
             $this->assertSame(
-                ['create_reservation', 'add_guest', 'manage_supplies', 'add_room', 'record_expense'],
+                ['create_reservation', 'add_guest', 'manage_supplies', 'add_room', 'record_expense', 'cash_shift'],
                 $tools['start_guided_tour']['function']['parameters']['properties']['tour_id']['enum'],
             );
             $this->assertStringContainsString('start_guided_tour', $data['messages'][0]['content']);
@@ -2755,7 +2756,7 @@ class AiReceptionistTest extends TestCase
 
         // Every element a step points at is marked in a page of the panel.
         preg_match_all('/selector: \'\[data-tour="([a-z-]+)"\]\'/', $registry, $selectors);
-        $this->assertCount(9, $selectors[1]);
+        $this->assertCount(11, $selectors[1]);
         $pages = collect(glob(resource_path('js/Pages/App/*/Index.vue')))->map(fn (string $path): string => (string) file_get_contents($path))->implode("\n");
 
         foreach ($selectors[1] as $name) {

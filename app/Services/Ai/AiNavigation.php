@@ -31,6 +31,7 @@ class AiNavigation
         'seasonal_rates' => ['route' => 'app.seasonal-rates.index', 'query' => [], 'permissions' => [Permission::AccessFrontDesk]],
         'guests' => ['route' => 'app.guests.index', 'query' => [], 'permissions' => [Permission::AccessFrontDesk]],
         'payments' => ['route' => 'app.payments.index', 'query' => [], 'permissions' => [Permission::AccessFrontDesk]],
+        'cash_shifts' => ['route' => 'app.cash-shifts.index', 'query' => [], 'permissions' => [Permission::AccessFrontDesk]],
         'expenses' => ['route' => 'app.expenses.index', 'query' => [], 'permissions' => [Permission::AccessFrontDesk, Permission::ManageExpenses]],
         'balance' => ['route' => 'app.balance.index', 'query' => [], 'permissions' => [Permission::AccessFrontDesk, Permission::ManageExpenses]],
         'staff' => ['route' => 'app.staff.index', 'query' => [], 'permissions' => [Permission::AccessFrontDesk, Permission::ManageStaff]],

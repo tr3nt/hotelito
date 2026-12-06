@@ -28,6 +28,7 @@ class AiGuidedTours
         'manage_supplies' => ['section' => 'supplies', 'permissions' => []],
         'add_room' => ['section' => 'rooms', 'permissions' => [Permission::ManageRooms]],
         'record_expense' => ['section' => 'expenses', 'permissions' => []],
+        'cash_shift' => ['section' => 'cash_shifts', 'permissions' => []],
     ];
 
     /**

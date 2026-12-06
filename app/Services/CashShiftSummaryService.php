@@ -8,6 +8,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Models\CashShift;
 use App\Models\Payment;
+use Illuminate\Support\Carbon;
 
 /**
  * Calculates expected cash, card, and transfer amounts for a cash shift
@@ -21,7 +22,7 @@ class CashShiftSummaryService
      *
      * @return array{expected_cash: string, expected_card: string, expected_transfer: string}
      */
-    public function summary(CashShift $shift, ?\Illuminate\Support\Carbon $endTime = null): array
+    public function summary(CashShift $shift, ?Carbon $endTime = null): array
     {
         $startTime = $shift->opened_at;
         $endTime = $endTime ?? $shift->closed_at ?? now();
@@ -64,9 +65,9 @@ class CashShiftSummaryService
         $expectedTransfer = $result['transfer']['payment'] - $result['transfer']['refund'];
 
         return [
-            'expected_cash' => (string) number_format($expectedCash, 2),
-            'expected_card' => (string) number_format($expectedCard, 2),
-            'expected_transfer' => (string) number_format($expectedTransfer, 2),
+            'expected_cash' => (string) round($expectedCash + (float) $shift->opening_cash, 2),
+            'expected_card' => (string) round($expectedCard, 2),
+            'expected_transfer' => (string) round($expectedTransfer, 2),
         ];
     }
 }
