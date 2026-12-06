@@ -23,8 +23,12 @@ use App\Http\Requests\App\UpdateReservationStatusRequest;
 use App\Http\Resources\AvailableRoomResource;
 use App\Http\Resources\ReservationResource;
 use App\Http\Resources\RoomResource;
+use App\Http\Resources\SpaceBookingCalendarResource;
+use App\Http\Resources\SpaceResource;
 use App\Models\Reservation;
 use App\Models\Room;
+use App\Models\Space;
+use App\Models\SpaceBooking;
 use App\Models\User;
 use App\Services\Pricing\RoomPricingService;
 use Carbon\CarbonImmutable;
@@ -81,6 +85,27 @@ class ReservationController extends Controller
             ->paginate(self::PER_PAGE)
             ->withQueryString();
 
+        // Space bookings calendar data: only load if the hotel has active spaces
+        $calendarSpaces = [];
+        $calendarSpaceBookings = [];
+
+        if ($hotel->spaces()->exists()) {
+            $calendarSpaces = Space::query()
+                ->with('spaceType')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get();
+
+            $calendarSpaceBookings = SpaceBooking::query()
+                ->with(['space.spaceType'])
+                ->withSum('payments', 'amount')
+                ->where('status', '!=', 'cancelled')
+                ->whereBetween('event_date', [$start->toDateString(), $end->toDateString()])
+                ->orderBy('event_date')
+                ->orderBy('start_time')
+                ->get();
+        }
+
         return Inertia::render('App/Reservations/Index', [
             'today' => $today->toDateString(),
             // Letterhead of the printable statement of account.
@@ -116,6 +141,8 @@ class ReservationController extends Controller
             'chargeCategories' => ChargeCategory::options(),
             'paymentTypes' => PaymentType::options(),
             'invoiceStatuses' => InvoiceStatus::options(),
+            'calendarSpaces' => SpaceResource::collection($calendarSpaces)->resolve($request),
+            'calendarSpaceBookings' => SpaceBookingCalendarResource::collection($calendarSpaceBookings)->resolve($request),
             'filters' => [
                 'view' => $request->query('view') === 'list' ? 'list' : 'calendar',
                 'status' => $status?->value,

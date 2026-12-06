@@ -89,7 +89,7 @@ class HandleInertiaRequests extends Middleware
                 'check_in_time' => $hotel->check_in_time,
                 'check_out_time' => $hotel->check_out_time,
                 // Events only show up once the hotel has registered a space to rent.
-                'has_spaces' => Space::query()->exists(),
+                'has_spaces' => $hotel->spaces()->exists(),
             ],
         ];
     }
