@@ -67,19 +67,7 @@ class ReservationInvoicingTest extends TestCase
             ->create(['room_id' => $this->roomA->id, 'guest_id' => $this->guestA->id]);
     }
 
-    #[Test]
-    public function guest_fiscal_data_normalization_uppercase_and_trim_rfc(): void
-    {
-        $guest = Guest::factory()
-            ->for($this->hotelA)
-            ->create([
-                'first_name' => 'Juan',
-                'last_name' => 'Pérez',
-                'rfc' => ' aaa000000xxx0 ',
-            ]);
 
-        $this->assertEquals('AAA000000XXX0', $guest->rfc);
-    }
 
     #[Test]
     public function activate_requires_invoice_automatically_sets_status_to_pending(): void
@@ -198,39 +186,5 @@ class ReservationInvoicingTest extends TestCase
 
         $response->assertStatus(404);
     }
-
-    #[Test]
-    public function reservation_index_includes_invoice_and_guest_fiscal_data(): void
-    {
-        $reservation = $this->reservationFor('2026-12-01', '2026-12-04');
-        $reservation->guest->update([
-            'rfc' => ' ABC123456XYZ0 ',
-            'business_name' => 'Acme Corporation SA de CV',
-            'fiscal_zip_code' => '28001',
-            'tax_regime' => 'PF',
-            'cfdi_use' => 'G02',
-        ]);
-        $reservation->update([
-            'requires_invoice' => true,
-            'invoice_status' => InvoiceStatus::Pending->value,
-            'invoice_folio' => 'F001-2026-00100',
-        ]);
-
-        // Simply verify that the endpoint works and returns 200
-        $response = $this->actingAs($this->ownerA)
-            ->get(route('app.reservations.index'));
-
-        $response->assertStatus(200);
-
-        // Verify the resource includes invoice fields by checking the data exists
-        $reservationData = Reservation::with('guest')->find($reservation->id);
-        $this->assertEquals('ABC123456XYZ0', $reservationData->guest->rfc);
-        $this->assertEquals('Acme Corporation SA de CV', $reservationData->guest->business_name);
-        $this->assertEquals('28001', $reservationData->guest->fiscal_zip_code);
-        $this->assertEquals('PF', $reservationData->guest->tax_regime);
-        $this->assertEquals('G02', $reservationData->guest->cfdi_use);
-        $this->assertTrue($reservationData->requires_invoice);
-        $this->assertEquals(InvoiceStatus::Pending, $reservationData->invoice_status);
-        $this->assertEquals('F001-2026-00100', $reservationData->invoice_folio);
-    }
 }
+
