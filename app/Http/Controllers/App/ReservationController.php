@@ -9,6 +9,7 @@ use App\Actions\Reservations\CreateReservationAction;
 use App\Actions\Reservations\TransitionReservationStatusAction;
 use App\Actions\Reservations\UpdateReservationAction;
 use App\Enums\ChargeCategory;
+use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Enums\ReservationSource;
@@ -16,6 +17,7 @@ use App\Enums\ReservationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\AvailableRoomsRequest;
 use App\Http\Requests\App\StoreReservationRequest;
+use App\Http\Requests\App\UpdateReservationInvoiceRequest;
 use App\Http\Requests\App\UpdateReservationRequest;
 use App\Http\Requests\App\UpdateReservationStatusRequest;
 use App\Http\Resources\AvailableRoomResource;
@@ -53,6 +55,7 @@ class ReservationController extends Controller
         $end = $start->addDays(self::CALENDAR_DAYS);
 
         $status = ReservationStatus::tryFrom((string) $request->query('status', ''));
+        $invoiceStatus = InvoiceStatus::tryFrom((string) $request->query('invoice_status', ''));
         $search = trim((string) $request->query('search', ''));
 
         $rooms = Room::query()
@@ -71,6 +74,7 @@ class ReservationController extends Controller
         $reservations = Reservation::query()
             ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst(), 'charges' => $this->latestChargesFirst()])
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
+            ->when($invoiceStatus !== null, fn (Builder $query) => $query->where('invoice_status', $invoiceStatus))
             ->when($search !== '', fn (Builder $query) => $this->applySearch($query, $search))
             ->orderByDesc('check_in_date')
             ->orderByDesc('id')
@@ -114,6 +118,7 @@ class ReservationController extends Controller
             'filters' => [
                 'view' => $request->query('view') === 'list' ? 'list' : 'calendar',
                 'status' => $status?->value,
+                'invoice_status' => $invoiceStatus?->value,
                 'search' => $search,
             ],
         ]);
@@ -177,6 +182,28 @@ class ReservationController extends Controller
                 'guest' => $reservation->guest->full_name,
                 'room' => $reservation->room->name,
             ]));
+    }
+
+    public function updateInvoice(
+        UpdateReservationInvoiceRequest $request,
+        Reservation $reservation,
+    ): RedirectResponse {
+        $data = $request->validated();
+
+        // If marking as invoiced without a timestamp, set it now
+        if ($data['invoice_status'] === InvoiceStatus::Invoiced->value && $reservation->invoiced_at === null) {
+            $data['invoiced_at'] = now();
+        }
+
+        // If changing status to pending, clear the timestamp
+        if ($data['invoice_status'] === InvoiceStatus::Pending->value) {
+            $data['invoiced_at'] = null;
+        }
+
+        $reservation->update($data);
+
+        return back(fallback: route('app.reservations.index'))
+            ->with('success', __('reservations.invoice_updated', ['code' => $reservation->code]));
     }
 
     /**

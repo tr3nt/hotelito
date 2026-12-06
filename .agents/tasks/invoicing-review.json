@@ -1,0 +1,39 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "blocker_id": 1,
+      "title": "Guest Fiscal Fields Not Accepted in Form Requests",
+      "file": "app/Http/Requests/App/StoreGuestRequest.php",
+      "line": 32,
+      "severity": "blocker",
+      "requirement": "Permite guardar y actualizar los 5 campos fiscales opcionales en crear/editar huésped",
+      "issue": "The five fiscal columns (rfc, business_name, fiscal_zip_code, tax_regime, cfdi_use) are not in the validation rules of StoreGuestRequest or UpdateGuestRequest. These fields exist in the Guest model's $fillable array and in the migration, but form submission will reject them silently and they will not persist.",
+      "consequence": "Users cannot save guest fiscal data via the UI, breaking the invoicing workflow since guest identification is required for CFDI.",
+      "correction": "Add validation rules to StoreGuestRequest: 'rfc' => ['nullable', 'string', 'max:20'], 'business_name' => ['nullable', 'string', 'max:180'], 'fiscal_zip_code' => ['nullable', 'string', 'max:10'], 'tax_regime' => ['nullable', 'string', 'max:100'], 'cfdi_use' => ['nullable', 'string', 'max:100']"
+    },
+    {
+      "blocker_id": 3,
+      "title": "GuestResource Missing Fiscal Fields",
+      "file": "app/Http/Resources/GuestResource.php",
+      "line": 33,
+      "severity": "blocker",
+      "requirement": "Response includes guest fiscal data",
+      "issue": "GuestResource.toArray() does not include any of the five fiscal fields (rfc, business_name, fiscal_zip_code, tax_regime, cfdi_use).",
+      "consequence": "Fiscal data saved on a guest cannot be retrieved and displayed in the UI. Frontend forms cannot prepopulate fiscal fields when editing a guest.",
+      "correction": "Add to GuestResource.toArray() after line 33: 'rfc' => $this->rfc, 'business_name' => $this->business_name, 'fiscal_zip_code' => $this->fiscal_zip_code, 'tax_regime' => $this->tax_regime, 'cfdi_use' => $this->cfdi_use"
+    },
+    {
+      "blocker_id": 4,
+      "title": "Controller Not Passing InvoiceStatus Options to View",
+      "file": "app/Http/Controllers/App/ReservationController.php",
+      "line": 114,
+      "severity": "blocker",
+      "requirement": "GET /app/reservations supports ?invoice_status query filtering",
+      "issue": "The index() method extracts invoice_status filter, filters by it, and passes the value to view, but does NOT pass InvoiceStatus::options() to the view. All other enum options are passed (ReservationStatus::options(), ReservationSource::options(), etc.) but InvoiceStatus::options() is missing.",
+      "consequence": "Frontend cannot render invoice_status filter options in a dropdown or select, breaking the UI for filtering reservations by invoicing status.",
+      "correction": "Add after line 114 in the return array: 'invoiceStatuses' => InvoiceStatus::options()"
+    }
+  ],
+  "reviewDoc": "/var/www/hotelito/.agents/tasks/invoicing-review.md"
+}

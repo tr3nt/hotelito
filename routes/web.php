@@ -154,6 +154,8 @@ Route::prefix('app')
                 ->name('reservations.available-rooms');
             Route::patch('/reservations/{reservation}/status', [ReservationController::class, 'updateStatus'])
                 ->name('reservations.status.update');
+            Route::patch('/reservations/{reservation}/invoice', [ReservationController::class, 'updateInvoice'])
+                ->name('reservations.invoice.update');
             Route::resource('reservations', ReservationController::class)
                 ->only(['index', 'store', 'update']);
 

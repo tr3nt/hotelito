@@ -30,6 +30,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'city',
     'is_vip',
     'notes',
+    'rfc',
+    'business_name',
+    'fiscal_zip_code',
+    'tax_regime',
+    'cfdi_use',
 ])]
 class Guest extends Model
 {
@@ -46,6 +51,23 @@ class Guest extends Model
         'is_vip' => false,
     ];
 
+    protected static function boot(): void
+    {
+        parent::boot();
+
+        static::creating(function (self $guest): void {
+            if ($guest->rfc !== null) {
+                $guest->rfc = self::normalizeRfc($guest->rfc);
+            }
+        });
+
+        static::updating(function (self $guest): void {
+            if ($guest->isDirty('rfc') && $guest->rfc !== null) {
+                $guest->rfc = self::normalizeRfc($guest->rfc);
+            }
+        });
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -56,6 +78,11 @@ class Guest extends Model
         return [
             'document_type' => DocumentType::class,
             'is_vip' => 'boolean',
+            'rfc' => 'string',
+            'business_name' => 'string',
+            'fiscal_zip_code' => 'string',
+            'tax_regime' => 'string',
+            'cfdi_use' => 'string',
         ];
     }
 
@@ -77,6 +104,18 @@ class Guest extends Model
     public static function normalizedEmail(?string $email): string
     {
         return strtolower(trim((string) $email));
+    }
+
+    /**
+     * An RFC normalized: trimmed, uppercase, and spaces removed.
+     */
+    public static function normalizeRfc(?string $rfc): ?string
+    {
+        if ($rfc === null) {
+            return null;
+        }
+
+        return strtoupper(str_replace(' ', '', trim($rfc)));
     }
 
     /**

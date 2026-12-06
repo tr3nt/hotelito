@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Models\Concerns\BelongsToHotel;
@@ -34,6 +35,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'status',
     'source',
     'notes',
+    'requires_invoice',
+    'invoice_status',
+    'invoice_folio',
+    'invoiced_at',
 ])]
 class Reservation extends Model
 {
@@ -53,7 +58,42 @@ class Reservation extends Model
         'extras_amount' => 0,
         'status' => 'confirmed',
         'source' => 'direct',
+        'requires_invoice' => false,
+        'invoice_status' => 'not_required',
     ];
+
+    protected static function boot(): void
+    {
+        parent::boot();
+
+        static::creating(function (self $reservation): void {
+            if ($reservation->requires_invoice === true) {
+                // If invoice_status is null, not_required (string), or NotRequired (enum), set to Pending
+                if ($reservation->invoice_status === null ||
+                    $reservation->invoice_status === InvoiceStatus::NotRequired ||
+                    $reservation->invoice_status === 'not_required') {
+                    $reservation->invoice_status = InvoiceStatus::Pending->value;
+                }
+            }
+        });
+
+        static::updating(function (self $reservation): void {
+            if ($reservation->isDirty('requires_invoice')) {
+                if ($reservation->requires_invoice === true) {
+                    // If requires_invoice is now true and status is NotRequired, change to Pending
+                    if ($reservation->invoice_status === InvoiceStatus::NotRequired ||
+                        $reservation->invoice_status === 'not_required') {
+                        $reservation->invoice_status = InvoiceStatus::Pending->value;
+                    }
+                } elseif ($reservation->requires_invoice === false) {
+                    // If requires_invoice is now false, reset to NotRequired and clear folio/timestamp
+                    $reservation->invoice_status = InvoiceStatus::NotRequired->value;
+                    $reservation->invoice_folio = null;
+                    $reservation->invoiced_at = null;
+                }
+            }
+        });
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -77,6 +117,9 @@ class Reservation extends Model
             'source' => ReservationSource::class,
             'checked_in_at' => 'datetime',
             'checked_out_at' => 'datetime',
+            'requires_invoice' => 'boolean',
+            'invoice_status' => InvoiceStatus::class,
+            'invoiced_at' => 'datetime',
         ];
     }
 

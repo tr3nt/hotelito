@@ -138,4 +138,9 @@ return [
         'open' => 'Abierto',
         'closed' => 'Cerrado',
     ],
+    'invoice_status' => [
+        'not_required' => 'No requiere',
+        'pending' => 'Pendiente por facturar',
+        'invoiced' => 'Facturada',
+    ],
 ];

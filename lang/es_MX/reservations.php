@@ -3,6 +3,7 @@
 return [
     'reservation_created' => 'Listo, creamos la reserva :code para «:guest».',
     'reservation_updated' => 'Guardamos los cambios de la reserva :code.',
+    'invoice_updated' => 'Actualizamos la información de facturación de la reserva :code.',
     'status_confirmed' => 'La reserva :code quedó confirmada.',
     'status_checked_in' => 'Hicimos el check-in de «:guest» en la habitación «:room».',
     'status_checked_out' => 'Hicimos el check-out de «:guest». La habitación «:room» pasó a limpieza.',
