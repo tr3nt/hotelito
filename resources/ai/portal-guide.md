@@ -13,6 +13,9 @@ Roles: Dueño, Encargado y Recepcionista hacen todo lo de esta sección. Limpiez
 3. En el listado puedes buscar por código o huésped, filtrar por **Estado** y usar **Limpiar**.
 4. Toca una reserva (barra del calendario o ícono de ojo en el listado) para abrir su detalle.
 
+### Ver eventos en calendario
+Si tu hotel tiene espacios registrados (salones, jardines u otros), aparece un tercer botón **Eventos** junto a Calendario y Listado. La vista muestra un calendario de 14 días con los espacios en la columna izquierda y los eventos apilados por horario en cada día. Usa **Semana anterior**, **Hoy** y **Semana siguiente** para navegar. Toca un evento para ver sus detalles (horario, cliente, total, saldo) y administrarlo; toca una celda vacía para crear un evento en ese espacio y día.
+
 ### Crear una reserva
 1. Menú **Reservas** → botón **Nueva reserva**. Atajo: en el calendario toca un día libre de una habitación y el formulario se abre con ese día y esa habitación.
 2. Elige **Entrada** y **Salida**.
