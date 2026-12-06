@@ -30,7 +30,7 @@ enum SpaceBookingStatus: string
         return match ($this) {
             self::Pending => 'warning',
             self::Confirmed => 'info',
-            self::Completed => 'success',
+            self::Completed => 'surface',
             self::Cancelled => 'error',
         };
     }

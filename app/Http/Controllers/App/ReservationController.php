@@ -144,7 +144,11 @@ class ReservationController extends Controller
             'calendarSpaces' => SpaceResource::collection($calendarSpaces)->resolve($request),
             'calendarSpaceBookings' => SpaceBookingCalendarResource::collection($calendarSpaceBookings)->resolve($request),
             'filters' => [
-                'view' => $request->query('view') === 'list' ? 'list' : 'calendar',
+                'view' => match ($request->query('view')) {
+                    'list' => 'list',
+                    'events' => 'events',
+                    default => 'calendar',
+                },
                 'status' => $status?->value,
                 'invoice_status' => $invoiceStatus?->value,
                 'search' => $search,
