@@ -134,4 +134,8 @@ return [
         'completed' => 'Completado',
         'cancelled' => 'Cancelado',
     ],
+    'cash_shift_status' => [
+        'open' => 'Abierto',
+        'closed' => 'Cerrado',
+    ],
 ];
