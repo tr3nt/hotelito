@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '../../../Layouts/AppLayout.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
 import LinkBtn from '../../../Components/LinkBtn.vue';
@@ -91,66 +91,73 @@ function clearFilters() {
 const formOpen = ref(false);
 const editingBooking = ref(null);
 
-function openCreate() {
+/**
+ * Opens the form for a new event. This is what the "Nuevo evento" button runs.
+ * `prefill` only comes from the events calendar link (empty cell of a space and day).
+ */
+function openCreate(prefill = null) {
     editingBooking.value = null;
-    initialSpaceId.value = null;
-    initialEventDate.value = null;
+    initialSpaceId.value = prefill?.spaceId ?? null;
+    initialEventDate.value = prefill?.eventDate ?? null;
     formOpen.value = true;
 }
 
+const page = usePage();
+
 /**
- * Handle automatic prefill from query params (space_id and event_date).
- * Called from onMounted.
+ * Query string of the current page. `window.location` is the source of truth (it is already updated
+ * when the component mounts); the Inertia page url is the fallback.
  */
-function handlePrefillFromUrl() {
-    // Only proceed if user has permission to create events
-    if (!can.manage_rooms) {
+function currentSearchParams() {
+    const fromWindow = new URLSearchParams(window.location.search);
+
+    if (fromWindow.has('new_event')) {
+        return fromWindow;
+    }
+
+    const url = page.url ?? '';
+    const queryStart = url.indexOf('?');
+
+    return new URLSearchParams(queryStart === -1 ? '' : url.slice(queryStart + 1));
+}
+
+/**
+ * The events calendar links here with `new_event=1&prefill_space_id=..&prefill_date=..`.
+ * These names never collide with the list filters (`space_id`, `status`, `month`).
+ */
+async function openNewEventFromUrl() {
+    const params = currentSearchParams();
+
+    if (params.get('new_event') !== '1') {
         return;
     }
 
-    const params = new URLSearchParams(window.location.search);
-    const rawSpaceId = params.get('space_id');
-    const rawEventDate = params.get('event_date');
+    // Same condition that shows the "Nuevo evento" button.
+    if (hasActiveSpaces.value) {
+        const rawSpaceId = Number(params.get('prefill_space_id'));
+        const space = props.spaces.find((item) => item.is_active && Number(item.id) === rawSpaceId);
+        const rawDate = params.get('prefill_date') ?? '';
 
-    let validSpaceId = null;
-    let validEventDate = null;
+        openCreate({
+            spaceId: space ? Number(space.id) : null,
+            eventDate: /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null,
+        });
 
-    // Validate space_id: must exist and be active
-    if (rawSpaceId) {
-        const numSpaceId = Number(rawSpaceId);
-        if (!Number.isNaN(numSpaceId)) {
-            const space = props.spaces.find((s) => s.id === numSpaceId && s.is_active);
-            if (space) {
-                validSpaceId = numSpaceId;
-            }
-        }
+        // Let the dialog load its form before the link params are removed.
+        await nextTick();
     }
 
-    // Validate event_date: must match YYYY-MM-DD format
-    if (rawEventDate && /^\d{4}-\d{2}-\d{2}$/.test(rawEventDate)) {
-        validEventDate = rawEventDate;
-    }
-
-    // If at least one parameter is valid, open the modal with prefilled values
-    if (validSpaceId !== null || validEventDate !== null) {
-        initialSpaceId.value = validSpaceId;
-        initialEventDate.value = validEventDate;
-        openCreate();
-
-        // Clean up URL: remove space_id and event_date params
-        const cleanedParams = new URLSearchParams(window.location.search);
-        cleanedParams.delete('space_id');
-        cleanedParams.delete('event_date');
-
-        const cleanedSearch = cleanedParams.toString();
-        const newUrl = cleanedSearch ? `${window.location.pathname}?${cleanedSearch}` : window.location.pathname;
-        window.history.replaceState({}, '', newUrl);
-    }
+    // Only remove our own params; month, status and space_id filters stay.
+    const cleaned = new URLSearchParams(window.location.search);
+    ['new_event', 'prefill_space_id', 'prefill_date'].forEach((key) => cleaned.delete(key));
+    const search = cleaned.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (search ? `?${search}` : '') + window.location.hash);
 }
 
-onMounted(() => {
-    handlePrefillFromUrl();
-});
+onMounted(openNewEventFromUrl);
+
+// Inertia can reuse this page for another visit without unmounting it.
+watch(() => page.url, openNewEventFromUrl);
 
 function openEdit(booking) {
     editingBooking.value = booking;
@@ -248,7 +255,7 @@ function confirmTransition() {
                 variant="flat"
                 size="large"
                 prepend-icon="mdi-plus"
-                @click="openCreate"
+                @click="openCreate()"
             >
                 Nuevo evento
             </v-btn>

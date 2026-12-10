@@ -31,8 +31,9 @@ function openDetail(booking) {
 function createEventForCell(spaceId, date) {
     router.visit('/app/space-bookings', {
         data: {
-            space_id: spaceId,
-            event_date: date,
+            new_event: 1,
+            prefill_space_id: spaceId,
+            prefill_date: date,
         },
     });
 }
