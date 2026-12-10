@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '../../../Layouts/AppLayout.vue';
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue';
@@ -28,6 +28,10 @@ const month = ref(props.filters.month);
 const status = ref(props.filters.status ?? null);
 const spaceId = ref(props.filters.space_id ?? null);
 const loading = ref(false);
+
+// Prefill for new event modal
+const initialSpaceId = ref(null);
+const initialEventDate = ref(null);
 
 const hasActiveSpaces = computed(() => props.spaces.some((space) => space.is_active));
 const hasFilters = computed(() => status.value !== null || spaceId.value !== null);
@@ -89,8 +93,64 @@ const editingBooking = ref(null);
 
 function openCreate() {
     editingBooking.value = null;
+    initialSpaceId.value = null;
+    initialEventDate.value = null;
     formOpen.value = true;
 }
+
+/**
+ * Handle automatic prefill from query params (space_id and event_date).
+ * Called from onMounted.
+ */
+function handlePrefillFromUrl() {
+    // Only proceed if user has permission to create events
+    if (!can.manage_rooms) {
+        return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const rawSpaceId = params.get('space_id');
+    const rawEventDate = params.get('event_date');
+
+    let validSpaceId = null;
+    let validEventDate = null;
+
+    // Validate space_id: must exist and be active
+    if (rawSpaceId) {
+        const numSpaceId = Number(rawSpaceId);
+        if (!Number.isNaN(numSpaceId)) {
+            const space = props.spaces.find((s) => s.id === numSpaceId && s.is_active);
+            if (space) {
+                validSpaceId = numSpaceId;
+            }
+        }
+    }
+
+    // Validate event_date: must match YYYY-MM-DD format
+    if (rawEventDate && /^\d{4}-\d{2}-\d{2}$/.test(rawEventDate)) {
+        validEventDate = rawEventDate;
+    }
+
+    // If at least one parameter is valid, open the modal with prefilled values
+    if (validSpaceId !== null || validEventDate !== null) {
+        initialSpaceId.value = validSpaceId;
+        initialEventDate.value = validEventDate;
+        openCreate();
+
+        // Clean up URL: remove space_id and event_date params
+        const cleanedParams = new URLSearchParams(window.location.search);
+        cleanedParams.delete('space_id');
+        cleanedParams.delete('event_date');
+
+        const cleanedSearch = cleanedParams.toString();
+        const newUrl = cleanedSearch ? `${window.location.pathname}?${cleanedSearch}` : window.location.pathname;
+        window.history.replaceState({}, '', newUrl);
+    }
+}
+
+onMounted(() => {
+    handlePrefillFromUrl();
+});
 
 function openEdit(booking) {
     editingBooking.value = booking;
@@ -358,7 +418,14 @@ function confirmTransition() {
             </div>
         </template>
 
-        <SpaceBookingFormDialog v-model="formOpen" :booking="editingBooking" :spaces="spaces" :today="today" />
+        <SpaceBookingFormDialog 
+            v-model="formOpen" 
+            :booking="editingBooking" 
+            :spaces="spaces" 
+            :today="today"
+            :initial-space-id="initialSpaceId"
+            :initial-event-date="initialEventDate"
+        />
         <SpaceBookingPaymentDialog v-model="paymentOpen" :booking="payingBooking" :methods="methods" />
         <ConfirmDialog
             v-model="transitionOpen"

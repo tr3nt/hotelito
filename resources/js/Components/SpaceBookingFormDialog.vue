@@ -11,6 +11,8 @@ const props = defineProps({
     booking: { type: Object, default: null },
     spaces: { type: Array, required: true },
     today: { type: String, required: true },
+    initialSpaceId: { type: Number, default: null },
+    initialEventDate: { type: String, default: null },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -187,10 +189,15 @@ watch(
         const booking = props.booking;
 
         form.clearErrors();
+        
+        // For new events, use initial values from prefill if provided
+        const prefillSpaceId = booking?.space_id ?? props.initialSpaceId ?? (spaceItems.value.length === 1 ? spaceItems.value[0].value : null);
+        const prefillEventDate = booking?.event_date ?? props.initialEventDate ?? props.today;
+
         form.defaults({
-            space_id: booking?.space_id ?? (spaceItems.value.length === 1 ? spaceItems.value[0].value : null),
+            space_id: prefillSpaceId,
             event_name: booking?.event_name ?? '',
-            event_date: booking?.event_date ?? props.today,
+            event_date: prefillEventDate,
             start_time: booking?.start_time ?? '',
             end_time: booking?.end_time ?? '',
             guest_id: booking?.guest_id ?? null,

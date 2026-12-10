@@ -1,8 +1,8 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { router } from '@inertiajs/vue3';
 import { addDays, diffDays, formatDay, isWeekend, monthShort, weekdayShort } from '../utils/dates';
 import EventDetailDialog from './EventDetailDialog.vue';
-import { ref } from 'vue';
 
 const props = defineProps({
     calendar: { type: Object, required: true },
@@ -23,6 +23,18 @@ const detailEvent = computed(
 function openDetail(booking) {
     detailId.value = booking.id;
     detailOpen.value = true;
+}
+
+/**
+ * Navigate to SpaceBookings to create a new event with prefill params.
+ */
+function createEventForCell(spaceId, date) {
+    router.visit('/app/space-bookings', {
+        data: {
+            space_id: spaceId,
+            event_date: date,
+        },
+    });
 }
 
 const days = computed(() =>
@@ -143,6 +155,13 @@ function eventLabel(booking) {
                             <span class="event-chip__time">{{ booking.start_time }}–{{ booking.end_time }}</span>
                             <span class="event-chip__name">{{ booking.event_name }}</span>
                         </button>
+                        <button
+                            v-if="getBookingsForCell(space.id, day.date).length === 0"
+                            type="button"
+                            class="rack-cell-empty-trigger"
+                            :aria-label="`Crear evento para ${space.name} el ${formatDay(day.date)}`"
+                            @click="createEventForCell(space.id, day.date)"
+                        />
                     </div>
                 </div>
             </div>
@@ -246,6 +265,7 @@ function eventLabel(booking) {
     align-content: flex-start;
     overflow-y: auto;
     border-left: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    position: relative;
 }
 
 .rack-cell.is-weekend {
@@ -271,6 +291,8 @@ function eventLabel(booking) {
     transition: transform 0.15s ease, box-shadow 0.15s ease;
     font-size: 0.75rem;
     font-weight: 600;
+    position: relative;
+    z-index: 2;
 }
 
 .event-chip:hover,
@@ -290,6 +312,25 @@ function eventLabel(booking) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.rack-cell-empty-trigger {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    z-index: 1;
+}
+
+.rack-cell-empty-trigger:hover,
+.rack-cell-empty-trigger:focus-visible {
+    background: rgba(var(--v-theme-primary), 0.08);
+    outline: 2px dashed rgb(var(--v-theme-primary));
+    outline-offset: -1px;
 }
 
 @media (prefers-reduced-motion: reduce) {
