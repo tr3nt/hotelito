@@ -14,6 +14,7 @@ use App\Http\Controllers\App\HotelSettingsController;
 use App\Http\Controllers\App\HousekeepingController;
 use App\Http\Controllers\App\HousekeepingMinibarController;
 use App\Http\Controllers\App\PaymentController;
+use App\Http\Controllers\App\PublicApiSettingsController;
 use App\Http\Controllers\App\ReservationChargeController;
 use App\Http\Controllers\App\ReservationController;
 use App\Http\Controllers\App\RoomController;
@@ -232,6 +233,11 @@ Route::prefix('app')
                 Route::put('/', [HotelSettingsController::class, 'update'])->name('update');
             });
 
+            // Connection with the hotel's website (public API key and allowed origins): owners and managers.
+            Route::middleware('can:manage_public_api')->prefix('settings/public-api')->name('settings.public-api.')->group(function () {
+                Route::post('/generate-key', [PublicApiSettingsController::class, 'generateKey'])->name('generate-key');
+                Route::patch('/', [PublicApiSettingsController::class, 'update'])->name('update');
+            });
             // Staff, salaries and tips: owners and managers.
             Route::middleware('can:manage_staff')->prefix('staff')->name('staff.')->group(function () {
                 Route::get('/', [StaffController::class, 'index'])->name('index');

@@ -83,6 +83,7 @@ return [
         'add_room' => 'crear una habitación',
         'record_expense' => 'registrar un gasto',
         'cash_shift' => 'abrir o cerrar un turno de caja',
+        'public_api' => 'conectar el sitio web del hotel (llave de acceso y dominios permitidos)',
     ],
     'sections' => [
         'dashboard' => 'Inicio',

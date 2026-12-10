@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Rules;
 
+use App\Services\PublicApi\TenantContext;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
@@ -11,7 +12,7 @@ use Illuminate\Validation\Rules\Unique;
 use LogicException;
 
 /**
- * Validation helpers that scope `unique` and `exists` to the authenticated user's hotel.
+ * Validation helpers that scope `unique` and `exists` to the authenticated user's hotel (or the hotel of a public API key).
  *
  * Use these instead of Rule::unique() / Rule::exists() for any business table.
  */
@@ -29,10 +30,10 @@ final class TenantRule
 
     private static function hotelId(): int
     {
-        $hotelId = Auth::user()?->hotel_id;
+        $hotelId = app(TenantContext::class)->hotelId() ?? Auth::user()?->hotel_id;
 
         if ($hotelId === null) {
-            throw new LogicException('TenantRule requires an authenticated user that belongs to a hotel.');
+            throw new LogicException('TenantRule requires a hotel: an authenticated user that belongs to one, or a public API key.');
         }
 
         return $hotelId;

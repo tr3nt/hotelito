@@ -398,6 +398,13 @@ Roles: solo el Dueño. Las instrucciones de la IA las edita únicamente el Dueñ
 2. Escribe en **Instrucciones o preguntas frecuentes** lo que el asistente y la recepcionista de WhatsApp deben saber (mascotas, estacionamiento, desayunos, etc.). La IA ya conoce los datos, horarios, políticas y habitaciones del hotel.
 3. Pulsa **Guardar instrucciones**.
 
+### Integración web (sitio web del hotel)
+1. Menú **Configuración** → tarjeta **Integración web**. Solo el Dueño entra a Configuración, así que él conecta el sitio web del hotel con Hotelito.
+2. Pulsa **Generar API Key**, copia la llave con **Copiar llave** y guárdala en un lugar seguro: solo se muestra una vez. Si ya existe una, **Regenerar API Key** deja de funcionar la anterior de inmediato.
+3. Opcional: en **Dominios permitidos** escribe los sitios que podrán usarla (por ejemplo https://hotelposada.com). Si lo dejas vacío, cualquier sitio que tenga la llave puede consultar la API.
+4. Activa **Activar integración con sitio web externo** y pulsa **Guardar configuración**.
+5. **Ver ejemplos de conexión** muestra el código listo para copiar: las solicitudes de reserva llegan como Pendientes y las de eventos como «Por aprobar».
+
 ### Recepcionista IA en WhatsApp
 1. Menú **Asistente IA** → **Conexión con WhatsApp Cloud API**.
 2. Copia la **Dirección del webhook** y pégala en Meta for Developers (WhatsApp, Configuración).

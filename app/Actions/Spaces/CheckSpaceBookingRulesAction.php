@@ -37,16 +37,7 @@ class CheckSpaceBookingRulesAction
             ]);
         }
 
-        $conflict = SpaceBooking::query()
-            ->where('hotel_id', $space->hotel_id)
-            ->where('space_id', $space->id)
-            ->whereDate('event_date', $data['event_date'])
-            ->where('status', '!=', 'cancelled')
-            ->where('start_time', '<', $data['end_time'])
-            ->where('end_time', '>', $data['start_time'])
-            ->when($ignoring !== null, fn ($query) => $query->whereKeyNot($ignoring->id))
-            ->orderBy('start_time')
-            ->first();
+        $conflict = $this->findConflict($space, $data, $ignoring);
 
         if ($conflict !== null) {
             throw ValidationException::withMessages([
@@ -58,5 +49,26 @@ class CheckSpaceBookingRulesAction
                 ]),
             ]);
         }
+    }
+
+    /**
+     * The first event that holds the space during the given time, or null when the space is free.
+     * Two events overlap when `existing.start_time < new.end_time AND existing.end_time > new.start_time`;
+     * cancelled events do not hold the space.
+     *
+     * @param  array{event_date: string, start_time: string, end_time: string}  $data  Times as `H:i:s`.
+     */
+    public function findConflict(Space $space, array $data, ?SpaceBooking $ignoring = null): ?SpaceBooking
+    {
+        return SpaceBooking::query()
+            ->where('hotel_id', $space->hotel_id)
+            ->where('space_id', $space->id)
+            ->whereDate('event_date', $data['event_date'])
+            ->where('status', '!=', 'cancelled')
+            ->where('start_time', '<', $data['end_time'])
+            ->where('end_time', '>', $data['start_time'])
+            ->when($ignoring !== null, fn ($query) => $query->whereKeyNot($ignoring->id))
+            ->orderBy('start_time')
+            ->first();
     }
 }

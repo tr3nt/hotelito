@@ -29,6 +29,7 @@ class AiGuidedTours
         'add_room' => ['section' => 'rooms', 'permissions' => [Permission::ManageRooms]],
         'record_expense' => ['section' => 'expenses', 'permissions' => []],
         'cash_shift' => ['section' => 'cash_shifts', 'permissions' => []],
+        'public_api' => ['section' => 'settings', 'permissions' => [Permission::ManagePublicApi]],
     ];
 
     /**
@@ -42,6 +43,7 @@ class AiGuidedTours
         'housekeeping_and_supplies' => 'manage_supplies',
         'rooms' => 'add_room',
         'expenses_and_balance' => 'record_expense',
+        'settings' => 'public_api',
     ];
 
     public function __construct(private AiNavigation $navigation) {}
@@ -70,6 +72,7 @@ class AiGuidedTours
             $task('agreg|anad|registr|cre|hag|hac|nuev|captur', 'habitacion') => 'add_room',
             $task('agreg|anad|registr|cre|nuev|captur|alta', 'huesped') => 'add_guest',
             $task('agreg|anad|registr|cre|hag|hac|nuev|captur|apart', 'reserv') => 'create_reservation',
+            $task('conect|integr|vincul|activ|gener|configur', '(?:(?:sitio|pagina) web|api|llave)\b') => 'public_api',
             // The supplies tour is about the traffic light and the catalog, not about reports or the shopping list.
             preg_match('/\b(?:insumos?|semaforo)\b/', $text) === 1
                 && preg_match('/\b(?:correo|reporte|lista de compras?|whatsapp|alertas?)\b/', $text) !== 1 => 'manage_supplies',

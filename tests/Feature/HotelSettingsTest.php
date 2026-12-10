@@ -6,7 +6,9 @@ namespace Tests\Feature;
 
 use App\Enums\UserRole;
 use App\Models\Hotel;
+use App\Models\Space;
 use App\Models\User;
+use App\Services\PublicApi\HotelPublicApiKeyService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -101,6 +103,53 @@ class HotelSettingsTest extends TestCase
                 ->has('timezones', 6)
                 ->where('timezones.0', ['value' => 'America/Mexico_City', 'label' => 'Centro — CDMX, Guadalajara, Puebla'])
                 ->where('timezones.2', ['value' => 'America/Cancun', 'label' => 'Sureste — Cancún, Riviera Maya']));
+    }
+
+    public function test_the_settings_send_the_public_api_state_without_ever_exposing_the_key(): void
+    {
+        $this->actingAs($this->owner)
+            ->get(route('app.settings.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('publicApi.public_api_enabled', false)
+                ->where('publicApi.public_api_key_prefix', null)
+                ->where('publicApi.allowed_web_origins', [])
+                ->missing('publicApi.public_api_key_hash')
+                ->where('auth.hotel.has_spaces', false));
+
+        $plainKey = app(HotelPublicApiKeyService::class)->rotate($this->hotelA);
+        $this->hotelA->update(['public_api_enabled' => true, 'allowed_web_origins' => ['https://hotelposada.com']]);
+        Space::factory()->for($this->hotelA)->create();
+
+        // The first request loaded the owner's hotel; a new request would load it again.
+        $this->owner->unsetRelation('hotel');
+
+        $response = $this->actingAs($this->owner)
+            ->get(route('app.settings.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('publicApi.public_api_enabled', true)
+                ->where('publicApi.public_api_key_prefix', substr($plainKey, 0, 13))
+                ->where('publicApi.allowed_web_origins', ['https://hotelposada.com'])
+                ->missing('publicApi.public_api_key_hash')
+                ->missing('publicApi.api_key')
+                ->where('auth.hotel.has_spaces', true));
+
+        $this->assertStringNotContainsString($plainKey, $response->getContent());
+        $this->assertStringNotContainsString(hash('sha256', $plainKey), $response->getContent());
+    }
+
+    public function test_the_public_api_state_of_another_hotel_is_never_shown(): void
+    {
+        app(HotelPublicApiKeyService::class)->rotate($this->hotelB);
+        $this->hotelB->update(['public_api_enabled' => true, 'allowed_web_origins' => ['https://otro-hotel.com']]);
+
+        $this->actingAs($this->owner)
+            ->get(route('app.settings.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('publicApi.public_api_enabled', false)
+                ->where('publicApi.public_api_key_prefix', null)
+                ->where('publicApi.allowed_web_origins', []));
     }
 
     public function test_a_hotel_starts_with_the_standard_check_in_and_check_out_times(): void

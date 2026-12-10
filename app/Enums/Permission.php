@@ -23,4 +23,5 @@ enum Permission: string
     case ManageStaff = 'manage_staff';
     case ManageExpenses = 'manage_expenses';
     case ManageSupplies = 'manage_supplies';
+    case ManagePublicApi = 'manage_public_api';
 }

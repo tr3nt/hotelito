@@ -103,6 +103,35 @@ export const guidedTours = {
             },
         ],
     },
+    public_api: {
+        url: '/app/settings',
+        steps: [
+            {
+                selector: '[data-tour="btn-generate-api-key"]',
+                title: 'Tu llave de acceso',
+                description: 'Genera la API Key que tu sitio web usará para hablar con Hotelito. Cópiala en cuanto aparezca: por seguridad no se vuelve a mostrar. Si ya tienes una, regenerarla deja sin efecto la anterior.',
+                side: 'top',
+            },
+            {
+                selector: '[data-tour="public-api-origins"]',
+                title: 'Sitios permitidos',
+                description: 'Opcional. Escribe los dominios de tu sitio, por ejemplo https://hotelposada.com. Si lo dejas vacío, cualquier sitio que tenga tu llave podrá consultar la API.',
+                side: 'top',
+            },
+            {
+                selector: '[data-tour="public-api-switch"]',
+                title: 'Activa la integración',
+                description: 'Enciende este interruptor y pulsa «Guardar configuración». Mientras esté apagado, tu sitio no podrá usar la llave.',
+                side: 'bottom',
+            },
+            {
+                selector: '[data-tour="public-api-examples"]',
+                title: 'Ejemplos de conexión',
+                description: 'Aquí tienes el código listo para copiar y pegar en tu sitio: consultar disponibilidad y enviar solicitudes de reserva y de eventos.',
+                side: 'top',
+            },
+        ],
+    },
 };
 
 const WAIT_FOR_ELEMENT_MS = 2000;

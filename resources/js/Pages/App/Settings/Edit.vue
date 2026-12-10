@@ -1,13 +1,22 @@
 <script setup>
-import { Head, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '../../../Layouts/AppLayout.vue';
+import PublicApiSettingsCard from '../../../Components/PublicApiSettingsCard.vue';
+import { usePermissions } from '../../../utils/permissions';
 
 defineOptions({ layout: AppLayout });
 
 const props = defineProps({
     hotel: { type: Object, required: true },
     timezones: { type: Array, required: true },
+    // Public API of the hotel's website; null for those who cannot manage it.
+    publicApi: { type: Object, default: null },
 });
+
+const can = usePermissions();
+const page = usePage();
+const hasSpaces = computed(() => page.props.auth?.hotel?.has_spaces === true);
 
 const form = useForm({
     name: props.hotel.name ?? '',
@@ -231,5 +240,12 @@ function submit() {
                 </v-btn>
             </div>
         </v-form>
+
+        <PublicApiSettingsCard
+            v-if="publicApi && can.manage_public_api"
+            class="mt-6"
+            :settings="publicApi"
+            :has-spaces="hasSpaces"
+        />
     </div>
 </template>

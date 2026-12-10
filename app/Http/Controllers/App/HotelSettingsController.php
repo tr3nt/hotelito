@@ -7,6 +7,7 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\UpdateHotelSettingsRequest;
 use App\Http\Resources\HotelSettingsResource;
+use App\Http\Resources\PublicApiSettingsResource;
 use App\Models\Hotel;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,10 @@ class HotelSettingsController extends Controller
         return Inertia::render('App/Settings/Edit', [
             'hotel' => (new HotelSettingsResource($user->hotel))->resolve($request),
             'timezones' => Hotel::timezoneOptions(),
+            // Only for those who manage the connection with the hotel's website.
+            'publicApi' => $user->can('manage_public_api')
+                ? (new PublicApiSettingsResource($user->hotel))->resolve($request)
+                : null,
         ]);
     }
 

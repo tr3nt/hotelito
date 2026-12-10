@@ -17,6 +17,7 @@ return [
         'manage_staff' => 'Administrar al personal: sueldos, propinas y adelantos',
         'manage_expenses' => 'Registrar gastos operativos y ver el balance mensual',
         'manage_supplies' => 'Administrar el catálogo de insumos y los productos del frigobar',
+        'manage_public_api' => 'Conectar el sitio web del hotel: llave de acceso y orígenes permitidos',
     ],
     'member_created' => 'Listo, agregamos a «:name» al equipo como :role.',
     'member_updated' => 'Guardamos los cambios de «:name».',

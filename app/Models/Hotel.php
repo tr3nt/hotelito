@@ -40,11 +40,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'telegram_enabled',
     'telegram_bot_token',
     'currency',
+    'public_api_enabled',
+    'allowed_web_origins',
     'plan',
     'subscription_ends_at',
     'is_active',
 ])]
-#[Hidden(['whatsapp_access_token', 'telegram_bot_token', 'telegram_webhook_secret'])]
+#[Hidden(['whatsapp_access_token', 'telegram_bot_token', 'telegram_webhook_secret', 'public_api_key_hash'])]
 class Hotel extends Model
 {
     /** @use HasFactory<HotelFactory> */
@@ -105,6 +107,8 @@ class Hotel extends Model
             'telegram_enabled' => 'boolean',
             'telegram_bot_token' => 'encrypted',
             'telegram_webhook_secret' => 'encrypted',
+            'public_api_enabled' => 'boolean',
+            'allowed_web_origins' => 'array',
             'plan' => SubscriptionPlan::class,
             'subscription_ends_at' => 'date:Y-m-d',
         ];

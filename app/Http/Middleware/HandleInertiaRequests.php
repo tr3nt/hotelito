@@ -44,6 +44,8 @@ class HandleInertiaRequests extends Middleware
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
+                // The plain public API key, shown once right after it is generated.
+                'public_api_key' => $request->session()->get('public_api_key'),
             ],
         ];
     }

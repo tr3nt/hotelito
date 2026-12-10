@@ -6,6 +6,7 @@ namespace App\Models\Concerns;
 
 use App\Models\Hotel;
 use App\Models\Scopes\HotelScope;
+use App\Services\PublicApi\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Auth;
@@ -27,7 +28,7 @@ trait BelongsToHotel
                 return;
             }
 
-            $hotelId = Auth::user()?->hotel_id;
+            $hotelId = app(TenantContext::class)->hotelId() ?? Auth::user()?->hotel_id;
 
             if ($hotelId !== null) {
                 $model->setAttribute('hotel_id', $hotelId);

@@ -2410,7 +2410,7 @@ class AiReceptionistTest extends TestCase
             'staff' => ['staff', ['Nuevo empleado', 'Registrar pago', 'Propina', 'Adelanto']],
             'housekeeping_and_supplies' => ['housekeeping_and_supplies', ['Marcar como limpia', 'Reportar falla', 'Por terminarse', 'Enviar lista de compras por WhatsApp', 'Frigobar', 'Cantidad a comprar']],
             'team_and_roles' => ['team_and_roles', ['Agregar miembro', 'Dueño', 'Encargado', 'Recepcionista', 'Limpieza / Camarista', 'Desactivar']],
-            'settings' => ['settings', ['Hora de check-in', 'Zona horaria', 'Política de cancelación', 'Instrucciones para la IA', 'Modo oscuro']],
+            'settings' => ['settings', ['Hora de check-in', 'Zona horaria', 'Política de cancelación', 'Instrucciones para la IA', 'Integración web', 'Generar API Key', 'Dominios permitidos', 'Modo oscuro']],
         ];
     }
 
@@ -2577,6 +2577,8 @@ class AiReceptionistTest extends TestCase
             'manage_supplies' => ['manage_supplies', '/app/housekeeping?tab=supplies'],
             'add_room' => ['add_room', '/app/rooms'],
             'record_expense' => ['record_expense', '/app/expenses'],
+            'cash_shift' => ['cash_shift', '/app/cash-shifts'],
+            'public_api' => ['public_api', '/app/settings'],
         ];
     }
 
@@ -2621,6 +2623,10 @@ class AiReceptionistTest extends TestCase
             'housekeeping adds a guest' => [UserRole::Housekeeping, 'add_guest'],
             'housekeeping adds a room' => [UserRole::Housekeeping, 'add_room'],
             'housekeeping records an expense' => [UserRole::Housekeeping, 'record_expense'],
+            // Only the owner opens the settings screen where the website connection lives.
+            'manager connects the website' => [UserRole::Manager, 'public_api'],
+            'receptionist connects the website' => [UserRole::Receptionist, 'public_api'],
+            'housekeeping connects the website' => [UserRole::Housekeeping, 'public_api'],
         ];
     }
 
@@ -2710,7 +2716,7 @@ class AiReceptionistTest extends TestCase
             $tools = collect($data['tools'])->keyBy('function.name');
 
             $this->assertSame(
-                ['create_reservation', 'add_guest', 'manage_supplies', 'add_room', 'record_expense', 'cash_shift'],
+                ['create_reservation', 'add_guest', 'manage_supplies', 'add_room', 'record_expense', 'cash_shift', 'public_api'],
                 $tools['start_guided_tour']['function']['parameters']['properties']['tour_id']['enum'],
             );
             $this->assertStringContainsString('start_guided_tour', $data['messages'][0]['content']);
@@ -2756,8 +2762,11 @@ class AiReceptionistTest extends TestCase
 
         // Every element a step points at is marked in a page of the panel.
         preg_match_all('/selector: \'\[data-tour="([a-z-]+)"\]\'/', $registry, $selectors);
-        $this->assertCount(11, $selectors[1]);
-        $pages = collect(glob(resource_path('js/Pages/App/*/Index.vue')))->map(fn (string $path): string => (string) file_get_contents($path))->implode("\n");
+        $this->assertCount(15, $selectors[1]);
+        // The pages of the panel and the components they are made of (a tour can point inside a card or a dialog).
+        $pages = collect([...glob(resource_path('js/Pages/App/*/*.vue')), ...glob(resource_path('js/Components/*.vue'))])
+            ->map(fn (string $path): string => (string) file_get_contents($path))
+            ->implode("\n");
 
         foreach ($selectors[1] as $name) {
             // Either a plain attribute or a bound one (`:data-tour="index === 0 ? 'name' : undefined"`).
@@ -2779,7 +2788,7 @@ class AiReceptionistTest extends TestCase
     {
         $conversation = $this->conversation();
 
-        // A receptionist cannot create rooms; settings has no tour; housekeeping staff cannot open the guests section.
+        // A receptionist cannot create rooms or open the settings; housekeeping staff cannot open the guests section.
         foreach ([[$this->receptionist, 'rooms'], [$this->receptionist, 'settings'], [$this->receptionist, 'expenses_and_balance'], [$this->housekeeper, 'guests']] as [$user, $topic]) {
             $result = $this->runToolAs($user, $conversation, 'get_portal_help', ['topic' => $topic]);
 
@@ -2788,6 +2797,9 @@ class AiReceptionistTest extends TestCase
             $this->assertStringNotContainsString('start_guided_tour', $result['message']);
         }
 
+        // Only the owner opens the settings, so only the owner is offered the website tour.
+        $this->assertSame('public_api', $this->runToolAs($this->owner, $conversation, 'get_portal_help', ['topic' => 'settings'])['guided_tour']);
+        $this->assertArrayNotHasKey('guided_tour', $this->runToolAs($this->manager, $conversation, 'get_portal_help', ['topic' => 'settings']));
         // Owners and managers do get the tours of their sections.
         $this->assertSame('record_expense', $this->runToolAs($this->manager, $conversation, 'get_portal_help', ['topic' => 'expenses_and_balance'])['guided_tour']);
         $this->assertSame('manage_supplies', $this->runToolAs($this->housekeeper, $conversation, 'get_portal_help', ['topic' => 'housekeeping_and_supplies'])['guided_tour']);
@@ -2845,6 +2857,9 @@ class AiReceptionistTest extends TestCase
             'where to add a room' => ['¿Dónde agrego una habitación nueva?', 'add_room'],
             'change a supply' => ['¿Cómo cambio el estado de un insumo?', 'manage_supplies'],
             'traffic light' => ['Enséñame a usar el semáforo de insumos', 'manage_supplies'],
+            'connect the website' => ['¿Cómo conecto mi sitio web con Hotelito?', 'public_api'],
+            'generate the api key' => ['¿Cómo genero la API key?', 'public_api'],
+            'website connection guide' => ['Guía para integrar mi página web', 'public_api'],
             // Orders and other tasks never start a tour.
             'an order, not a question' => ['Crea una reserva para Ana del 5 al 7 de diciembre', null],
             'check-in of a reservation' => ['¿Cómo hago el check-in de una reserva?', null],
@@ -2855,6 +2870,9 @@ class AiReceptionistTest extends TestCase
             'a plain question' => ['¿Cuántos huéspedes hay hoy?', null],
             'a payment' => ['¿Cómo registro un pago?', null],
             'a season' => ['¿Cómo agrego una temporada?', null],
+            'check-in time' => ['¿Cómo cambio la hora de check-in?', null],
+            'cancellation policy' => ['¿Cómo configuro la política de cancelación?', null],
+            'the website of another hotel' => ['¿Cuál es el sitio web del hotel?', null],
         ];
     }
 
