@@ -301,6 +301,10 @@ class CfdiPdfTest extends TestCase
             [preg_replace('#<cfdi:Receptor[^>]*/>#', '', $this->xml()), 'falta el nodo Receptor'],
             [preg_replace('#<cfdi:Conceptos>.*</cfdi:Conceptos>#s', '<cfdi:Conceptos/>', $this->xml()), 'no tiene conceptos'],
             [str_replace('Total="3360.00"', 'Total="mucho"', $this->xml()), 'Total válido'],
+            [str_replace('Total="3360.00"', 'Total="1e9999"', $this->xml()), 'Total válido'],
+            [str_replace('Total="3360.00"', 'Total="999999999999999999999"', $this->xml()), 'Total válido'],
+            [str_replace('Total="3360.00"', 'Total="-10.00"', $this->xml()), 'Total válido'],
+            [str_replace('Total="3360.00"', 'Total="1,160.00"', $this->xml()), 'Total válido'],
         ];
 
         foreach ($cases as [$xml, $message]) {
@@ -418,6 +422,20 @@ class CfdiPdfTest extends TestCase
                     ['descripcion' => 'Hospedaje habitación doble (2 noches) & desayuno', 'cantidad' => '2', 'importe' => 3000],
                 ],
             ]);
+    }
+
+    public function test_an_invoice_with_an_impossible_total_is_a_422_never_a_server_error(): void
+    {
+        foreach (['1e9999', '999999999999999999999', 'NaN', '-1'] as $total) {
+            $xml = str_replace('Total="3360.00"', 'Total="'.$total.'"', $this->xml());
+
+            foreach (['preview', 'generate'] as $action) {
+                $this->actingAs($this->owner)
+                    ->postJson(route("app.cfdi-pdf.{$action}"), ['xml' => $this->upload($xml)])
+                    ->assertUnprocessable()
+                    ->assertJsonPath('errors.xml.0', fn (string $text): bool => str_contains($text, 'Total válido'));
+            }
+        }
     }
 
     public function test_the_preview_never_returns_seals_or_certificates(): void

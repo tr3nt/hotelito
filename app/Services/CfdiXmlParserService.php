@@ -29,6 +29,9 @@ class CfdiXmlParserService
 
     private const NS_LOCAL_TAXES = 'http://www.sat.gob.mx/implocal';
 
+    /** Largest total the printed version supports (below one trillion), far above any real invoice. */
+    private const MAX_TOTAL = 1.0E12;
+
     private const SAT_VERIFICATION_URL = 'https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx';
 
     /**
@@ -53,7 +56,9 @@ class CfdiXmlParserService
 
         $total = $root->getAttribute('Total');
 
-        if (! is_numeric($total)) {
+        // A real total is a plain, finite, non-negative amount. Anything else (text, "1e9999", billions of trillions)
+        // would overflow the amount in words and the JSON, so it is refused as a bad file instead of failing later.
+        if (! is_numeric($total) || ! is_finite((float) $total) || (float) $total < 0 || (float) $total >= self::MAX_TOTAL) {
             throw new InvalidCfdiException(__('cfdi.missing_total'));
         }
 
