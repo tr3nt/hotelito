@@ -13,42 +13,23 @@ use App\Models\User;
 use App\Services\CfdiPdfService;
 use App\Services\CfdiXmlParserService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
-use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
 /**
- * Prints a stamped CFDI (PDF) from its XML. Front desk work (owners, managers and receptionists).
+ * The quick converter: prints a stamped CFDI (PDF) from its XML without keeping it (`can:access_invoices`).
  * The XML is read from the upload in memory and never saved; the logo is the signed-in user's own hotel's.
  */
 class CfdiPdfController extends Controller
 {
     /**
-     * Accent colors offered for the document; the first one is the brand color of the panel.
-     *
-     * @var list<array{value: string, label: string}>
+     * The converter now lives in a tab of the invoices screen; old links keep working.
      */
-    private const PALETTES = [
-        ['value' => CfdiPdfService::DEFAULT_ACCENT, 'label' => 'Bugambilia (color de Hotelito)'],
-        ['value' => '#1F3A5F', 'label' => 'Azul marino'],
-        ['value' => '#2F6B4F', 'label' => 'Verde bosque'],
-        ['value' => '#374151', 'label' => 'Grafito'],
-        ['value' => '#0F766E', 'label' => 'Turquesa'],
-    ];
-
-    public function index(Request $request): InertiaResponse
+    public function index(): RedirectResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-
-        return Inertia::render('App/CfdiPdf/Index', [
-            'hasLogo' => filled($user->hotel->logo_path),
-            'palettes' => self::PALETTES,
-            'defaultAccent' => CfdiPdfService::DEFAULT_ACCENT,
-        ]);
+        return redirect()->route('app.invoices.index', ['tab' => 'converter']);
     }
 
     public function preview(PreviewCfdiRequest $request, CfdiXmlParserService $parser): JsonResponse
@@ -100,15 +81,12 @@ class CfdiPdfController extends Controller
     }
 
     /**
-     * `{RFC_RECEPTOR}_{FOLIO_O_UUID}.pdf`, with only letters, digits, dashes and underscores.
-     *
      * @param  array<string, mixed>  $cfdi
      */
     private function fileName(array $cfdi): string
     {
         $folio = filled($cfdi['folio']) ? trim(($cfdi['serie'] ?? '').$cfdi['folio']) : $cfdi['timbre']['uuid'];
-        $clean = fn (string $text): string => preg_replace('/[^A-Za-z0-9_-]/', '', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text) ?: $text) ?? '';
 
-        return $clean((string) $cfdi['receptor']['rfc']).'_'.$clean((string) $folio).'.pdf';
+        return CfdiPdfService::fileName($cfdi['receptor']['rfc'], $folio, 'pdf');
     }
 }

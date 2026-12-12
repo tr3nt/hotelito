@@ -6,6 +6,7 @@ return [
         'manager' => 'Encargado',
         'receptionist' => 'Recepcionista',
         'housekeeping' => 'Limpieza / Camarista',
+        'accountant' => 'Contabilidad',
     ],
     'ai_conversation_channel' => [
         'simulator' => 'Asistente IA',
@@ -59,6 +60,10 @@ return [
         'cancelled' => 'Cancelada',
         'no_show' => 'No se presentó',
     ],
+    'cfdi_invoice_type' => [
+        'income' => 'Ingreso',
+        'expense' => 'Egreso',
+    ],
     'booking_source' => [
         'panel' => 'Panel interno',
         'public_api' => 'Sitio web',
@@ -92,6 +97,7 @@ return [
         'manager' => 'Opera todo el hotel, pero no administra al equipo.',
         'receptionist' => 'Atiende el mostrador: reservas, huéspedes, cobros y limpieza de habitaciones.',
         'housekeeping' => 'Solo ve el tablero de limpieza: marca habitaciones como limpias o reporta fallas. No entra a reservas, huéspedes ni pagos.',
+        'accountant' => 'Solo entra a Facturas: sube y descarga los XML de ingresos y egresos y genera el PDF. No ve reservas, caja, personal ni configuración.',
     ],
     'pay_frequency' => [
         'daily' => 'Diario',

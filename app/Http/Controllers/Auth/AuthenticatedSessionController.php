@@ -32,8 +32,8 @@ class AuthenticatedSessionController extends Controller
 
         $home = route($user->homeRoute());
 
-        // Housekeeping staff always land on the cleaning board: a remembered front-desk URL would only be a 403.
-        if ($user->role === UserRole::Housekeeping) {
+        // Housekeeping staff and accounting always land on their only section: a remembered front-desk URL would be a 403.
+        if (in_array($user->role, [UserRole::Housekeeping, UserRole::Accountant], true)) {
             return redirect($home);
         }
 

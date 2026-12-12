@@ -555,6 +555,24 @@ const quickActions = {
                                 >
                                     {{ quickActions[item.status].label }}
                                 </v-btn>
+                                <template v-if="item.cfdi_invoice">
+                                    <v-btn
+                                        icon="mdi-file-code-outline"
+                                        variant="text"
+                                        color="secondary"
+                                        :href="`/app/invoices/${item.cfdi_invoice.id}/xml`"
+                                        :aria-label="`Descargar el XML de la factura de la reserva ${item.code}`"
+                                        title="Descargar XML de la factura"
+                                    />
+                                    <v-btn
+                                        icon="mdi-file-pdf-box"
+                                        variant="text"
+                                        color="primary"
+                                        :href="`/app/invoices/${item.cfdi_invoice.id}/pdf`"
+                                        :aria-label="`Descargar el PDF de la factura de la reserva ${item.code}`"
+                                        title="Descargar PDF de la factura"
+                                    />
+                                </template>
                                 <v-btn
                                     icon="mdi-eye-outline"
                                     variant="text"

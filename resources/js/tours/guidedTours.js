@@ -133,7 +133,7 @@ export const guidedTours = {
         ],
     },
     cfdi_pdf: {
-        url: '/app/cfdi-pdf',
+        url: '/app/invoices?tab=converter',
         steps: [
             {
                 selector: '[data-tour="cfdi-upload"]',

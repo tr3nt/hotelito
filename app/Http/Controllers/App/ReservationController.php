@@ -69,14 +69,14 @@ class ReservationController extends Controller
             ->get();
 
         $calendarReservations = Reservation::query()
-            ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst(), 'charges' => $this->latestChargesFirst()])
+            ->with(['guest', 'room.roomType', 'cfdiInvoice', 'payments' => $this->latestPaymentsFirst(), 'charges' => $this->latestChargesFirst()])
             ->whereIn('status', ReservationStatus::calendarStatuses())
             ->overlapping($start, $end)
             ->orderBy('check_in_date')
             ->get();
 
         $reservations = Reservation::query()
-            ->with(['guest', 'room.roomType', 'payments' => $this->latestPaymentsFirst(), 'charges' => $this->latestChargesFirst()])
+            ->with(['guest', 'room.roomType', 'cfdiInvoice', 'payments' => $this->latestPaymentsFirst(), 'charges' => $this->latestChargesFirst()])
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
             ->when($invoiceStatus !== null, fn (Builder $query) => $query->where('invoice_status', $invoiceStatus))
             ->when($search !== '', fn (Builder $query) => $this->applySearch($query, $search))

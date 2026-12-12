@@ -67,3 +67,15 @@ export function formatDateTime(isoDate) {
 
     return `${formatDate(isoDate)} ${time}`;
 }
+
+/**
+ * Formats an amount in the currency it was issued in, e.g. "$1,160.00 MXN" or "US$1,160.00 USD".
+ * Unlike `formatMoney` it never assumes pesos, which an invoice in dollars would make wrong.
+ */
+export function formatAmount(amount, currency = 'MXN') {
+    try {
+        return `${new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(Number(amount))} ${currency}`;
+    } catch {
+        return `$${Number(amount).toFixed(2)} ${currency}`;
+    }
+}

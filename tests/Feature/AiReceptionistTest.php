@@ -1904,7 +1904,8 @@ class AiReceptionistTest extends TestCase
             'guests' => ['guests', '/app/guests', 'Huéspedes'],
             'payments' => ['payments', '/app/payments', 'Caja / Finanzas'],
             'cash_shifts' => ['cash_shifts', '/app/cash-shifts', 'Corte de caja por turno'],
-            'cfdi_pdf' => ['cfdi_pdf', '/app/cfdi-pdf', 'Factura PDF (XML)'],
+            'invoices' => ['invoices', '/app/invoices', 'Facturas'],
+            'invoice_converter' => ['invoice_converter', '/app/invoices?tab=converter', 'Convertidor de factura (XML a PDF)'],
             'expenses' => ['expenses', '/app/expenses', 'Gastos'],
             'balance' => ['balance', '/app/balance', 'Balance'],
             'staff' => ['staff', '/app/staff', 'Personal'],
@@ -1933,7 +1934,7 @@ class AiReceptionistTest extends TestCase
     public static function sectionsByRole(): array
     {
         $everyone = ['housekeeping', 'supplies'];
-        $frontDesk = ['dashboard', 'reservations', 'rooms', 'room_types', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', 'cfdi_pdf', ...$everyone];
+        $frontDesk = ['dashboard', 'reservations', 'rooms', 'room_types', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', 'invoices', 'invoice_converter', ...$everyone];
         $spacesAdmin = ['spaces', 'space_types'];
         $spaces = ['space_bookings'];
 
@@ -2372,7 +2373,7 @@ class AiReceptionistTest extends TestCase
     private function guideTopics(): array
     {
         return [
-            'reservations', 'rooms', 'spaces', 'space_bookings', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', 'cfdi_pdf', 'expenses_and_balance',
+            'reservations', 'rooms', 'spaces', 'space_bookings', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', 'invoices', 'expenses_and_balance',
             'staff', 'housekeeping_and_supplies', 'team_and_roles', 'settings',
         ];
     }
@@ -2407,7 +2408,7 @@ class AiReceptionistTest extends TestCase
             'seasonal_rates' => ['seasonal_rates', ['Nueva temporada', 'Porcentaje sobre tarifa base', 'Precio fijo por noche (MXN)', 'Todo el hotel']],
             'guests' => ['guests', ['Nuevo huésped', 'Huésped VIP', 'Solo VIP', 'WhatsApp']],
             'payments' => ['payments', ['Registrar pago / devolución', 'Devolución', 'Neto en caja', 'Cobros de reservas']],
-            'cfdi_pdf' => ['cfdi_pdf', ['Factura PDF (XML)', 'Elegir archivo XML', 'Incluir logo del hotel', 'Color de acento', 'Generar y descargar PDF', 'Abrir en nueva pestaña']],
+            'invoices' => ['invoices', ['Facturas', 'Ingresos', 'Egresos', 'Convertidor rápido', 'Subir XML de ingreso', 'Subir XML de egreso', 'Cargar XML', 'Quitar XML', 'Contabilidad', 'Elegir archivo XML', 'Generar y descargar PDF']],
             'expenses_and_balance' => ['expenses_and_balance', ['Registrar gasto', 'Gastos operativos', 'Utilidad estimada', 'Balance']],
             'staff' => ['staff', ['Nuevo empleado', 'Registrar pago', 'Propina', 'Adelanto']],
             'housekeeping_and_supplies' => ['housekeeping_and_supplies', ['Marcar como limpia', 'Reportar falla', 'Por terminarse', 'Enviar lista de compras por WhatsApp', 'Frigobar', 'Cantidad a comprar']],
@@ -2580,7 +2581,7 @@ class AiReceptionistTest extends TestCase
             'add_room' => ['add_room', '/app/rooms'],
             'record_expense' => ['record_expense', '/app/expenses'],
             'cash_shift' => ['cash_shift', '/app/cash-shifts'],
-            'cfdi_pdf' => ['cfdi_pdf', '/app/cfdi-pdf'],
+            'cfdi_pdf' => ['cfdi_pdf', '/app/invoices?tab=converter'],
             'public_api' => ['public_api', '/app/settings'],
         ];
     }

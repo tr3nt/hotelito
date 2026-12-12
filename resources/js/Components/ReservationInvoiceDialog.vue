@@ -1,7 +1,12 @@
 <script setup>
 import { computed, watch, ref } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { router, useForm } from '@inertiajs/vue3';
 import { useDisplay } from 'vuetify';
+import ConfirmDialog from './ConfirmDialog.vue';
+import { useNotificationStore } from '../Stores/notification';
+import { formatAmount } from '../utils/format';
+import { postFormJson } from '../utils/http';
+import { usePermissions } from '../utils/permissions';
 
 const props = defineProps({
     modelValue: { type: Boolean, required: true },
@@ -11,6 +16,8 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 const { smAndUp } = useDisplay();
+const notifications = useNotificationStore();
+const can = usePermissions();
 
 const form = useForm({
     requires_invoice: false,
@@ -26,7 +33,7 @@ const invoiceStatusOptions = [
 const copied = ref(false);
 
 watch(
-    () => [props.modelValue, props.reservation?.id],
+    () => [props.modelValue, props.reservation?.id, props.reservation?.requires_invoice, props.reservation?.invoice_status, props.reservation?.invoice_folio],
     ([open, reservationId]) => {
         if (!open || !reservationId) {
             return;
@@ -80,6 +87,65 @@ function copyFiscalData() {
         setTimeout(() => {
             copied.value = false;
         }, 2000);
+    });
+}
+
+// CFDI file (XML) of the reservation
+const xmlFile = ref(null);
+const uploadingXml = ref(false);
+const xmlErrors = ref({});
+const removeXmlOpen = ref(false);
+const removingXml = ref(false);
+const MAX_XML_MB = 2;
+
+const xmlClientError = computed(() => (
+    xmlFile.value && xmlFile.value.size > MAX_XML_MB * 1024 * 1024
+        ? `El archivo pesa demasiado. El XML de una factura debe pesar máximo ${MAX_XML_MB} MB.`
+        : undefined
+));
+
+watch(() => [props.modelValue, props.reservation?.id], () => {
+    xmlFile.value = null;
+    xmlErrors.value = {};
+});
+
+async function uploadXml() {
+    uploadingXml.value = true;
+    xmlErrors.value = {};
+
+    const data = new FormData();
+    data.append('xml', xmlFile.value);
+    data.append('type', 'income');
+    data.append('reservation_id', String(props.reservation.id));
+
+    try {
+        const response = await postFormJson('/app/invoices', data);
+
+        notifications.success(response.message);
+        xmlFile.value = null;
+        // The reservation comes back as invoiced, with its folio and its CFDI.
+        router.reload({ preserveScroll: true });
+    } catch (error) {
+        if (error.status === 422) {
+            xmlErrors.value = error.payload?.errors ?? {};
+        } else {
+            notifications.error(`No pudimos cargar el XML (${error.status ? `error ${error.status}` : 'sin conexión con el servidor'}). Inténtalo de nuevo.`);
+        }
+    } finally {
+        uploadingXml.value = false;
+    }
+}
+
+function removeXml() {
+    router.delete(`/app/invoices/${props.reservation.cfdi_invoice.id}`, {
+        preserveScroll: true,
+        onStart: () => {
+            removingXml.value = true;
+        },
+        onFinish: () => {
+            removingXml.value = false;
+            removeXmlOpen.value = false;
+        },
     });
 }
 
@@ -162,6 +228,80 @@ const statusChanged = computed(() => {
                         </div>
                     </v-expand-transition>
 
+                    <!-- CFDI file (XML) -->
+                    <div class="mt-6 mb-4 pa-4 rounded-lg" style="background: rgba(var(--v-theme-primary), 0.06)" data-testid="reservation-cfdi">
+                        <h4 class="text-title-small font-weight-bold mb-2">
+                            <v-icon icon="mdi-file-code-outline" size="small" class="mr-1" />
+                            Archivo CFDI (XML)
+                        </h4>
+                        <template v-if="reservation.cfdi_invoice">
+                            <v-list lines="one" class="pa-0" bg-color="transparent">
+                                <v-list-item class="px-0">
+                                    <v-list-item-title class="text-body-small text-medium-emphasis">Factura</v-list-item-title>
+                                    <template #append><span class="text-body-small font-weight-bold">{{ reservation.cfdi_invoice.reference }}</span></template>
+                                </v-list-item>
+                                <v-list-item class="px-0">
+                                    <v-list-item-title class="text-body-small text-medium-emphasis">UUID</v-list-item-title>
+                                    <template #append><span class="text-body-small font-weight-bold">{{ reservation.cfdi_invoice.uuid_short }}…</span></template>
+                                </v-list-item>
+                                <v-list-item class="px-0">
+                                    <v-list-item-title class="text-body-small text-medium-emphasis">RFC del receptor</v-list-item-title>
+                                    <template #append><span class="text-body-small font-weight-bold">{{ reservation.cfdi_invoice.receptor_rfc }}</span></template>
+                                </v-list-item>
+                                <v-list-item class="px-0">
+                                    <v-list-item-title class="text-body-small text-medium-emphasis">Total</v-list-item-title>
+                                    <template #append>
+                                        <span class="text-body-small font-weight-bold">{{ formatAmount(reservation.cfdi_invoice.total, reservation.cfdi_invoice.currency) }}</span>
+                                    </template>
+                                </v-list-item>
+                            </v-list>
+                            <div class="d-flex flex-wrap ga-2 mt-3">
+                                <v-btn variant="tonal" color="secondary" size="small" prepend-icon="mdi-file-code-outline" :href="`/app/invoices/${reservation.cfdi_invoice.id}/xml`">
+                                    Descargar XML
+                                </v-btn>
+                                <v-btn variant="tonal" color="primary" size="small" prepend-icon="mdi-file-pdf-box" :href="`/app/invoices/${reservation.cfdi_invoice.id}/pdf`">
+                                    Descargar PDF
+                                </v-btn>
+                                <v-btn
+                                    v-if="can.manage_invoices"
+                                    variant="text"
+                                    color="error"
+                                    size="small"
+                                    prepend-icon="mdi-delete-outline"
+                                    @click="removeXmlOpen = true"
+                                >
+                                    Quitar XML
+                                </v-btn>
+                            </div>
+                        </template>
+                        <template v-else>
+                            <p class="text-body-medium text-medium-emphasis mb-3">
+                                Carga el XML de la factura de esta reserva. Al guardarlo, la reserva queda como facturada.
+                            </p>
+                            <v-file-input
+                                v-model="xmlFile"
+                                label="Archivo XML"
+                                accept=".xml,text/xml,application/xml"
+                                prepend-icon=""
+                                prepend-inner-icon="mdi-file-code-outline"
+                                show-size
+                                clearable
+                                density="comfortable"
+                                :error-messages="xmlClientError ?? xmlErrors.xml ?? xmlErrors.reservation_id"
+                                class="mb-2"
+                            />
+                            <v-btn
+                                color="primary"
+                                variant="flat"
+                                prepend-icon="mdi-upload-outline"
+                                :loading="uploadingXml"
+                                :disabled="!xmlFile || !!xmlClientError"
+                                @click="uploadXml"
+                            >
+                                Cargar XML
+                            </v-btn>
+                        </template>
+                    </div>
                     <!-- Guest Fiscal Data -->
                     <div class="mt-6 mb-4 pa-4 rounded-lg" style="background: rgba(var(--v-theme-secondary), 0.08)">
                         <h4 class="text-title-small font-weight-bold mb-2">
@@ -222,6 +362,15 @@ const statusChanged = computed(() => {
                 </v-btn>
             </v-card-actions>
         </v-card>
+        <ConfirmDialog
+            v-model="removeXmlOpen"
+            title="¿Quitar el XML de esta reserva?"
+            message="Se borra la factura guardada y la reserva vuelve a estar pendiente por facturar. El archivo XML no se puede recuperar."
+            confirm-text="Sí, quitar"
+            cancel-text="Cancelar"
+            :loading="removingXml"
+            @confirm="removeXml"
+        />
     </v-dialog>
 </template>
 

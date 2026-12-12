@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\BookingSource;
+use App\Enums\CfdiInvoiceType;
 use App\Enums\InvoiceStatus;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A stay of a guest in a room. `hotel_id`, `code`, `nights`, `lodging_amount`, `extras_amount`, `total_amount`
@@ -125,6 +127,19 @@ class Reservation extends Model
             'invoice_status' => InvoiceStatus::class,
             'invoiced_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The income invoice (CFDI) attached to this reservation. It only reads the metadata columns: the XML itself, which
+     * can weigh up to 2 MB, is never loaded along with a reservation.
+     *
+     * @return HasOne<CfdiInvoice, $this>
+     */
+    public function cfdiInvoice(): HasOne
+    {
+        return $this->hasOne(CfdiInvoice::class)
+            ->where('type', CfdiInvoiceType::Income)
+            ->select(CfdiInvoice::METADATA_COLUMNS);
     }
 
     /**

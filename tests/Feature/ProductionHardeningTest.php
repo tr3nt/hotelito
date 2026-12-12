@@ -136,6 +136,8 @@ class ProductionHardeningTest extends TestCase
 
     public function test_a_person_can_email_five_reports_an_hour_and_the_sixth_is_blocked(): void
     {
+        // The wait is read as "1 hora" only if the clock did not move a second between the first report and the last.
+        $this->freezeTime();
         Mail::fake();
         $this->fakeReportRequests(6);
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\HotelController as AdminHotelController;
 use App\Http\Controllers\App\AiReceptionistController;
 use App\Http\Controllers\App\BalanceController;
 use App\Http\Controllers\App\CashShiftsController;
+use App\Http\Controllers\App\CfdiInvoiceController;
 use App\Http\Controllers\App\CfdiPdfController;
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\ExpenseController;
@@ -90,20 +91,37 @@ Route::prefix('app')
         // Each user lands on the section that belongs to their role.
         Route::get('/', fn (Request $request) => redirect()->route($request->user()->homeRoute()));
 
-        // Cleaning board: every role can open it. It is the only section housekeeping staff can use.
-        Route::get('/housekeeping', [HousekeepingController::class, 'index'])->name('housekeeping.index');
-        Route::patch('/housekeeping/rooms/{room}', [HousekeepingController::class, 'update'])->name('housekeeping.rooms.update');
-        // Minibar consumption reported from the cleaning board: every role.
-        Route::post('/housekeeping/rooms/{room}/minibar', [HousekeepingMinibarController::class, 'store'])
-            ->name('housekeeping.rooms.minibar.store');
-        // Supplies: every role reports the traffic light; only who manages supplies edits the catalog.
-        Route::patch('/supplies/{supply}/status', [SupplyController::class, 'updateStatus'])->name('supplies.status.update');
-        Route::middleware('can:manage_supplies')->prefix('supplies')->name('supplies.')->group(function () {
-            Route::post('/', [SupplyController::class, 'store'])->name('store');
-            Route::put('/{supply}', [SupplyController::class, 'update'])->name('update');
-            Route::delete('/{supply}', [SupplyController::class, 'destroy'])->name('destroy');
+        // Cleaning board and supplies: every role but accounting (`access_housekeeping_board`). It is the only section
+        // housekeeping staff can use.
+        Route::middleware('can:access_housekeeping_board')->group(function () {
+            Route::get('/housekeeping', [HousekeepingController::class, 'index'])->name('housekeeping.index');
+            Route::patch('/housekeeping/rooms/{room}', [HousekeepingController::class, 'update'])->name('housekeeping.rooms.update');
+            // Minibar consumption reported from the cleaning board.
+            Route::post('/housekeeping/rooms/{room}/minibar', [HousekeepingMinibarController::class, 'store'])
+                ->name('housekeeping.rooms.minibar.store');
+            // Supplies: everyone reports the traffic light; only who manages supplies edits the catalog.
+            Route::patch('/supplies/{supply}/status', [SupplyController::class, 'updateStatus'])->name('supplies.status.update');
+            Route::middleware('can:manage_supplies')->prefix('supplies')->name('supplies.')->group(function () {
+                Route::post('/', [SupplyController::class, 'store'])->name('store');
+                Route::put('/{supply}', [SupplyController::class, 'update'])->name('update');
+                Route::delete('/{supply}', [SupplyController::class, 'destroy'])->name('destroy');
+            });
         });
-
+        // Invoices (CFDI): income for who can open the module, expense and deleting for who manages invoices. The quick
+        // converter does not keep anything. Accounting works only here.
+        Route::middleware('can:access_invoices')->group(function () {
+            Route::get('/invoices', [CfdiInvoiceController::class, 'index'])->name('invoices.index');
+            Route::post('/invoices', [CfdiInvoiceController::class, 'store'])->name('invoices.store');
+            Route::get('/invoices/{cfdiInvoice}/xml', [CfdiInvoiceController::class, 'downloadXml'])->name('invoices.download-xml');
+            Route::get('/invoices/{cfdiInvoice}/pdf', [CfdiInvoiceController::class, 'downloadPdf'])->name('invoices.download-pdf');
+            Route::delete('/invoices/{cfdiInvoice}', [CfdiInvoiceController::class, 'destroy'])
+                ->middleware('can:manage_invoices')
+                ->name('invoices.destroy');
+            // The converter used to be its own page: old links land on its tab.
+            Route::get('/cfdi-pdf', [CfdiPdfController::class, 'index'])->name('cfdi-pdf.index');
+            Route::post('/cfdi-pdf/preview', [CfdiPdfController::class, 'preview'])->name('cfdi-pdf.preview');
+            Route::post('/cfdi-pdf/generate', [CfdiPdfController::class, 'generate'])->name('cfdi-pdf.generate');
+        });
         Route::middleware('can:access_front_desk')->group(function () {
             Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
@@ -190,10 +208,6 @@ Route::prefix('app')
             Route::get('/notifications/external-bookings', [ExternalBookingNotificationsController::class, 'index'])
                 ->middleware('throttle:60,1')
                 ->name('notifications.external-bookings');
-            // Printed version (PDF) of a stamped CFDI, made from its XML.
-            Route::get('/cfdi-pdf', [CfdiPdfController::class, 'index'])->name('cfdi-pdf.index');
-            Route::post('/cfdi-pdf/preview', [CfdiPdfController::class, 'preview'])->name('cfdi-pdf.preview');
-            Route::post('/cfdi-pdf/generate', [CfdiPdfController::class, 'generate'])->name('cfdi-pdf.generate');
 
             // AI assistant (the team's internal assistant and the WhatsApp chats): front-desk work. Only owners edit the instructions the AI follows.
             Route::prefix('ai-receptionist')->name('ai-receptionist.')->group(function () {

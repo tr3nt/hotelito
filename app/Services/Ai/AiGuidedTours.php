@@ -30,7 +30,7 @@ class AiGuidedTours
         'record_expense' => ['section' => 'expenses', 'permissions' => []],
         'cash_shift' => ['section' => 'cash_shifts', 'permissions' => []],
         'public_api' => ['section' => 'settings', 'permissions' => [Permission::ManagePublicApi]],
-        'cfdi_pdf' => ['section' => 'cfdi_pdf', 'permissions' => []],
+        'cfdi_pdf' => ['section' => 'invoice_converter', 'permissions' => []],
     ];
 
     /**
@@ -45,7 +45,7 @@ class AiGuidedTours
         'rooms' => 'add_room',
         'expenses_and_balance' => 'record_expense',
         'settings' => 'public_api',
-        'cfdi_pdf' => 'cfdi_pdf',
+        'invoices' => 'cfdi_pdf',
     ];
 
     public function __construct(private AiNavigation $navigation) {}

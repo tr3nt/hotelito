@@ -3,7 +3,9 @@
 return [
     'capabilities' => [
         'access_front_desk' => 'Entrar a recepción: inicio, reservas, huéspedes, caja y listado de habitaciones',
-        'housekeeping_board' => 'Ver el tablero de limpieza y marcar habitaciones como limpias o con falla',
+        'access_housekeeping_board' => 'Ver el tablero de limpieza y marcar habitaciones como limpias o con falla',
+        'access_invoices' => 'Entrar a Facturas: ver, subir y descargar las facturas de ingresos y usar el convertidor de XML a PDF',
+        'manage_invoices' => 'Facturas de egresos (compras y gastos) y eliminar facturas cargadas',
         'view_reservations' => 'Ver el calendario, crear y editar reservas, hacer check-in, check-out y cancelar',
         'room_status' => 'Cambiar el estado de las habitaciones (limpieza y mantenimiento)',
         'guests' => 'Registrar y editar huéspedes',

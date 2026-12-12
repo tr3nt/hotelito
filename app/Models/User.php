@@ -83,7 +83,7 @@ class User extends Authenticatable
 
     /**
      * Name of the route where the user lands after signing in (and when opening `/app`).
-     * Housekeeping staff only have the cleaning board; superadmins have the platform panel.
+     * Housekeeping staff only have the cleaning board, accounting only has invoices; superadmins have the platform panel.
      */
     public function homeRoute(): string
     {
@@ -91,9 +91,12 @@ class User extends Authenticatable
             return 'admin.dashboard';
         }
 
-        return $this->role?->can(Permission::AccessFrontDesk) === true
-            ? 'app.dashboard'
-            : 'app.housekeeping.index';
+        return match (true) {
+            $this->role?->can(Permission::AccessFrontDesk) === true => 'app.dashboard',
+            // Accounting only works with invoices.
+            $this->role === UserRole::Accountant => 'app.invoices.index',
+            default => 'app.housekeeping.index',
+        };
     }
 
     /**

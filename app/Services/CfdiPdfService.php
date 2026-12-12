@@ -32,6 +32,19 @@ class CfdiPdfService
      */
     public const MAX_CONCEPTS = 150;
 
+    /**
+     * Accent colors offered for the document; the first one is the brand color of the panel.
+     *
+     * @var list<array{value: string, label: string}>
+     */
+    public const ACCENT_PALETTES = [
+        ['value' => self::DEFAULT_ACCENT, 'label' => 'Bugambilia (color de Hotelito)'],
+        ['value' => '#1F3A5F', 'label' => 'Azul marino'],
+        ['value' => '#2F6B4F', 'label' => 'Verde bosque'],
+        ['value' => '#374151', 'label' => 'Grafito'],
+        ['value' => '#0F766E', 'label' => 'Turquesa'],
+    ];
+
     private const LOGO_MAX_WIDTH = 480;
 
     private const LOGO_MAX_HEIGHT = 160;
@@ -136,5 +149,15 @@ class CfdiPdfService
         $luminance = 0.299 * $red + 0.587 * $green + 0.114 * $blue;
 
         return $luminance > 0.6 ? '#1F2937' : '#FFFFFF';
+    }
+
+    /**
+     * `{RFC}_{FOLIO_O_UUID}.{extension}`, with only letters, digits, dashes and underscores so it is safe in any system.
+     */
+    public static function fileName(?string $rfc, ?string $reference, string $extension): string
+    {
+        $clean = fn (string $text): string => preg_replace('/[^A-Za-z0-9_-]/', '', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text) ?: $text) ?? '';
+
+        return $clean((string) $rfc).'_'.$clean((string) $reference).'.'.$extension;
     }
 }

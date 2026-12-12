@@ -355,14 +355,24 @@ class CfdiPdfTest extends TestCase
     // Screen and permissions
     // ----------------------------------------------------------------------------------------------------
 
-    public function test_owners_managers_and_receptionists_open_the_screen(): void
+    public function test_the_old_address_of_the_screen_lands_on_the_converter_tab(): void
     {
         foreach ([$this->owner, $this->manager, $this->receptionist] as $user) {
             $this->actingAs($user->fresh())
                 ->get(route('app.cfdi-pdf.index'))
+                ->assertRedirect(route('app.invoices.index', ['tab' => 'converter']));
+        }
+    }
+
+    public function test_the_converter_tab_gets_what_the_screen_needs(): void
+    {
+        foreach ([$this->owner, $this->manager, $this->receptionist] as $user) {
+            $this->actingAs($user->fresh())
+                ->get(route('app.invoices.index', ['tab' => 'converter']))
                 ->assertOk()
                 ->assertInertia(fn (Assert $page) => $page
-                    ->component('App/CfdiPdf/Index')
+                    ->component('App/Invoices/Index')
+                    ->where('tab', 'converter')
                     ->where('hasLogo', false)
                     ->where('defaultAccent', '#C23B5A')
                     ->has('palettes', 5)
@@ -370,16 +380,16 @@ class CfdiPdfTest extends TestCase
         }
     }
 
-    public function test_the_screen_knows_whether_the_hotel_has_a_logo(): void
+    public function test_the_converter_knows_whether_the_hotel_has_a_logo(): void
     {
         $this->giveLogo($this->hotelA);
 
         $this->actingAs($this->owner->fresh())
-            ->get(route('app.cfdi-pdf.index'))
+            ->get(route('app.invoices.index', ['tab' => 'converter']))
             ->assertInertia(fn (Assert $page) => $page->where('hasLogo', true));
 
         $this->actingAs($this->ownerB->fresh())
-            ->get(route('app.cfdi-pdf.index'))
+            ->get(route('app.invoices.index', ['tab' => 'converter']))
             ->assertInertia(fn (Assert $page) => $page->where('hasLogo', false));
     }
 

@@ -275,19 +275,35 @@ Roles: Dueño, Encargado y Recepcionista abren y cierran turnos. Limpieza / Cama
 
 Pantalla para abrir con `navigate_to_section`: `cash_shifts`.
 
-## cfdi_pdf
-Generar el PDF (representación impresa) de una factura CFDI 3.3 o 4.0 a partir de su archivo XML, con el logo del hotel y el código QR del SAT.
+## invoices
+Facturas (CFDI) guardadas del hotel: **Ingresos** (las que el hotel expide), **Egresos** (compras, insumos y gastos) y un **Convertidor rápido** de XML a PDF. Hotelito no timbra facturas: guarda e imprime las que ya están timbradas.
 
-Roles: Dueño, Encargado y Recepcionista. Limpieza / Camarista no entra a esta sección. Hotelito no timbra facturas: solo imprime una que ya está timbrada.
+Roles: Dueño y Encargado entran a todo. Contabilidad entra solo a esta sección y es la única que ve (además de ellos) las pestañas de Egresos. Recepcionista ve Ingresos y el Convertidor, sube XML de ingresos y los descarga, pero no ve Egresos ni elimina facturas. Limpieza / Camarista no entra a esta sección.
 
-### Generar el PDF de una factura
-1. Menú **Factura PDF (XML)**.
-2. Arrastra el archivo XML de la factura timbrada o pulsa **Elegir archivo XML** (máximo 2 MB). El archivo no se guarda en el servidor.
-3. Revisa la tarjeta **Revisa tu factura**: emisor, receptor, folio fiscal (UUID), fecha, conceptos y total. Si el XML no es un CFDI válido o no está timbrado, aparece un aviso en rojo con el motivo.
-4. En **Personaliza** elige si va **Incluir logo del hotel** (el logo se sube en Configuración → Logo del hotel), el **Color de acento** y, si quieres, una **Nota adicional en el PDF** (por ejemplo el folio de la reserva).
-5. Pulsa **Generar y descargar PDF**, o **Abrir en nueva pestaña** para imprimirlo directo. El archivo se llama con el RFC del receptor y el folio, por ejemplo `XAXX010101000_A1024.pdf`.
+### Facturas de ingresos
+1. Menú **Facturas** → pestaña **Ingresos**.
+2. Filtra con **Desde** y **Hasta** (fecha de la factura) y con el buscador por cliente, RFC, folio o UUID. **Limpiar** quita los filtros. Arriba ves cuántas facturas coinciden y cuánto suman.
+3. Pulsa **Subir XML de ingreso**, elige el XML (máximo 2 MB) y, si quieres, escribe una nota. La misma factura (UUID) no se puede cargar dos veces.
+4. En cada fila: **Descargar XML** (el original, intacto, válido ante el SAT), **Descargar PDF** y **Eliminar** (con confirmación; Recepcionista no elimina).
 
-Pantalla para abrir con `navigate_to_section`: `cfdi_pdf`.
+### Facturas de egresos (compras e insumos)
+1. Menú **Facturas** → pestaña **Egresos** (solo Dueño, Encargado y Contabilidad).
+2. Funciona igual que Ingresos: filtros, **Subir XML de egreso**, **Descargar XML**, **Descargar PDF** y **Eliminar**. Aquí el buscador encuentra por proveedor, RFC, folio o UUID.
+
+### Convertidor rápido
+1. Menú **Facturas** → pestaña **Convertidor rápido**.
+2. Arrastra el XML o pulsa **Elegir archivo XML**, revisa la tarjeta **Revisa tu factura**, elige logo, **Color de acento** y una nota opcional, y pulsa **Generar y descargar PDF** (o **Abrir en nueva pestaña**).
+3. Este convertidor no guarda el XML. Para conservarlo, súbelo en Ingresos o Egresos.
+
+### Factura de una reserva
+1. Menú **Reservas** → abre la reserva → **Agregar factura** (o **Editar factura**).
+2. En **Archivo CFDI (XML)** elige el XML y pulsa **Cargar XML**. Funciona con reservas recientes y pasadas.
+3. La reserva queda **Facturada** sola, con el folio de la factura. Después puedes **Descargar XML**, **Descargar PDF** o **Quitar XML** (si lo quitas, la reserva vuelve a **Pendiente por facturar**). En el listado de reservas con factura también aparecen los botones de XML y PDF.
+
+### Rol Contabilidad
+Es un rol para la persona que lleva las facturas (contador o contadora). Al iniciar sesión entra directo a **Facturas** y no ve ninguna otra sección: ni reservas, ni caja, ni personal, ni configuración, ni este asistente. Solo el Dueño crea o edita cuentas en **Equipo**.
+
+Pantallas para abrir con `navigate_to_section`: `invoices` y `invoice_converter`.
 
 ## expenses_and_balance
 Gastos operativos del hotel y balance del mes.
@@ -381,6 +397,7 @@ Roles: solo el Dueño administra el equipo.
 - **Encargado**: opera todo el hotel (reservas, habitaciones, caja, gastos, personal e insumos), pero no administra al equipo ni la configuración.
 - **Recepcionista**: atiende el mostrador: reservas, huéspedes, cobros y estado de las habitaciones. No registra devoluciones, no administra habitaciones ni ve gastos o balance.
 - **Limpieza / Camarista**: solo ve el tablero de limpieza (marca habitaciones y reporta insumos). No entra a reservas, huéspedes ni pagos.
+- **Contabilidad**: solo entra a **Facturas** (ingresos, egresos y convertidor de XML a PDF). Al iniciar sesión llega directo ahí y no ve ninguna otra sección, ni el tablero de limpieza.
 
 ### Agregar a una persona
 1. Menú **Equipo** → **Agregar miembro**.

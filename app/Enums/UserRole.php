@@ -10,6 +10,7 @@ enum UserRole: string
     case Manager = 'manager';
     case Receptionist = 'receptionist';
     case Housekeeping = 'housekeeping';
+    case Accountant = 'accountant';
 
     /**
      * Human-readable role name for the user interface (es-MX).
@@ -37,6 +38,7 @@ enum UserRole: string
             self::Manager => 'secondary',
             self::Receptionist => 'accent',
             self::Housekeeping => 'info',
+            self::Accountant => 'success',
         };
     }
 
@@ -46,7 +48,8 @@ enum UserRole: string
      * - Owner: everything, including the team.
      * - Manager: the whole daily operation, including staff pay, expenses, the balance, the supplies catalog, the public API of the hotel's website and the hotel logo, but not the team or the hotel settings.
      * - Receptionist: front-desk work. No room setup, no guest deletion, no refunds, no payment deletion.
-     * - Housekeeping: only the cleaning board (`/app/housekeeping`), which every role can open. No front-desk access.
+     * - Housekeeping: only the cleaning board (`/app/housekeeping`). No front-desk access.
+     * - Accountant: only invoices (`/app/invoices`): income and expense CFDI and the quick converter. Not even the cleaning board.
      *
      * @return list<Permission>
      */
@@ -65,9 +68,13 @@ enum UserRole: string
                 Permission::ManageSupplies,
                 Permission::ManagePublicApi,
                 Permission::ManageLogo,
+                Permission::AccessHousekeepingBoard,
+                Permission::AccessInvoices,
+                Permission::ManageInvoices,
             ],
-            self::Receptionist => [Permission::AccessFrontDesk],
-            self::Housekeeping => [],
+            self::Receptionist => [Permission::AccessFrontDesk, Permission::AccessHousekeepingBoard, Permission::AccessInvoices],
+            self::Housekeeping => [Permission::AccessHousekeepingBoard],
+            self::Accountant => [Permission::AccessInvoices, Permission::ManageInvoices],
         };
     }
 
@@ -109,9 +116,6 @@ enum UserRole: string
         foreach ($frontDesk as $key) {
             $rows[] = self::matrixRow(__('team.capabilities.'.$key), fn (self $role): bool => $role->can(Permission::AccessFrontDesk));
         }
-
-        // The cleaning board is open to every role.
-        $rows[] = self::matrixRow(__('team.capabilities.housekeeping_board'), fn (self $role): bool => true);
 
         foreach (Permission::cases() as $permission) {
             $rows[] = self::matrixRow(__('team.capabilities.'.$permission->value), fn (self $role): bool => $role->can($permission));

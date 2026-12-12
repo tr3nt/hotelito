@@ -127,6 +127,7 @@ const navItems = computed(() => [
         href: '/app/housekeeping',
         active: page.url.startsWith('/app/housekeeping'),
         soon: false,
+        visible: can.value.access_housekeeping_board === true,
     },
     {
         title: 'Reservas',
@@ -162,12 +163,12 @@ const navItems = computed(() => [
         visible: can.value.access_front_desk === true,
     },
     {
-        title: 'Factura PDF (XML)',
-        icon: 'mdi-file-pdf-box',
-        href: '/app/cfdi-pdf',
-        active: page.url.startsWith('/app/cfdi-pdf'),
+        title: 'Facturas',
+        icon: 'mdi-file-document-multiple-outline',
+        href: '/app/invoices',
+        active: ['/app/invoices', '/app/cfdi-pdf'].some((path) => page.url.startsWith(path)),
         soon: false,
-        visible: can.value.access_front_desk === true,
+        visible: can.value.access_invoices === true,
     },
     {
         title: 'Asistente IA',

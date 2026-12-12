@@ -64,6 +64,17 @@ class ReservationResource extends JsonResource
             'invoice_status_color' => $this->invoice_status->color(),
             'invoice_folio' => $this->invoice_folio,
             'invoiced_at' => $this->invoiced_at?->toIso8601String(),
+            // The income CFDI attached to the reservation: its data only, never the XML.
+            'cfdi_invoice' => $this->whenLoaded('cfdiInvoice', fn () => $this->cfdiInvoice === null ? null : [
+                'id' => $this->cfdiInvoice->id,
+                'uuid' => $this->cfdiInvoice->uuid,
+                'uuid_short' => $this->cfdiInvoice->uuid === null ? null : substr($this->cfdiInvoice->uuid, 0, 8),
+                'reference' => $this->cfdiInvoice->reference(),
+                'receptor_rfc' => $this->cfdiInvoice->receptor_rfc,
+                'receptor_name' => $this->cfdiInvoice->receptor_name,
+                'total' => $this->cfdiInvoice->total === null ? null : (float) $this->cfdiInvoice->total,
+                'currency' => $this->cfdiInvoice->currency,
+            ]),
             'room' => $this->whenLoaded('room', fn () => [
                 'id' => $this->room->id,
                 'name' => $this->room->name,
