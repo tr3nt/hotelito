@@ -15,6 +15,7 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\User;
+use App\Services\CfdiPdfService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -871,6 +872,111 @@ class CfdiInvoicesAndAccountantTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $with);
         // The logo is an image inside the document.
         $this->assertGreaterThan(strlen($without), strlen($with));
+    }
+
+    /**
+     * Replaces the PDF service by one that also keeps the HTML it is about to print, to see what each invoice carries.
+     *
+     * @return object{html: list<string>}
+     */
+    private function recordThePrintedHtml(): object
+    {
+        $recorder = new class
+        {
+            /** @var list<string> */
+            public array $html = [];
+        };
+
+        $this->app->bind(CfdiPdfService::class, fn () => new class($recorder) extends CfdiPdfService
+        {
+            public function __construct(private object $recorder) {}
+
+            public function render(array $cfdi, Hotel $hotel, bool $includeLogo, ?string $accentColor, ?string $note): string
+            {
+                $this->recorder->html[] = view('pdf.cfdi-invoice', $this->viewData($cfdi, $hotel, $includeLogo, $accentColor, $note))->render();
+
+                return parent::render($cfdi, $hotel, $includeLogo, $accentColor, $note);
+            }
+        });
+
+        return $recorder;
+    }
+
+    private function giveTheHotelALogo(): void
+    {
+        $path = Storage::disk('public')->putFileAs("hotels/{$this->hotelA->id}", UploadedFile::fake()->image('logo.png', 400, 150), 'logo_1.png');
+        $this->hotelA->update(['logo_path' => $path]);
+    }
+
+    public function test_the_pdf_of_an_expense_invoice_never_carries_the_logo_of_the_hotel_but_the_issuer_of_the_xml(): void
+    {
+        $this->giveTheHotelALogo();
+        $recorder = $this->recordThePrintedHtml();
+
+        $supplierXml = str_replace(['Rfc="POS010101AB1"', 'Nombre="POSADA LOS ARCOS SA DE CV"'], ['Rfc="BCE010101AA1"', 'Nombre="BLANCOS DEL CENTRO SA DE CV"'], $this->xml());
+        $expense = CfdiInvoice::query()->findOrFail($this->store($this->accountant, 'expense', $supplierXml)->assertCreated()->json('invoice.id'));
+
+        $pdf = $this->actingAs($this->accountant->fresh())->get(route('app.invoices.download-pdf', $expense))->assertOk();
+
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+        $this->assertCount(1, $recorder->html);
+
+        $html = $recorder->html[0];
+        // No picture of the hotel (the only image left is the SAT QR, an SVG).
+        $this->assertStringNotContainsString('data:image/png', $html);
+        $this->assertDoesNotMatchRegularExpression('#<img[^>]+alt="Posada Los Arcos"#', $html);
+        // The header is the supplier written in the XML, and the hotel is not printed anywhere.
+        $this->assertStringContainsString('class="issuer-name">BLANCOS DEL CENTRO SA DE CV</div>', $html);
+        $this->assertStringContainsString('BCE010101AA1', $html);
+        $this->assertStringNotContainsString('Posada Los Arcos', $html);
+        // Neither the name of the hotel nor its legal name appears: the supplier is the issuer.
+        $this->assertStringNotContainsString('POSADA LOS ARCOS', $html);
+    }
+
+    public function test_the_pdf_of_an_income_invoice_carries_the_logo_of_the_hotel(): void
+    {
+        $this->giveTheHotelALogo();
+        $recorder = $this->recordThePrintedHtml();
+
+        $income = CfdiInvoice::query()->findOrFail($this->store($this->owner, 'income')->assertCreated()->json('invoice.id'));
+
+        $this->actingAs($this->owner->fresh())->get(route('app.invoices.download-pdf', $income))->assertOk();
+
+        $this->assertCount(1, $recorder->html);
+        $html = $recorder->html[0];
+
+        $this->assertMatchesRegularExpression('#<img src="data:image/png;base64,[A-Za-z0-9+/=]+" alt="Posada Los Arcos"#', $html);
+        // With the logo, the issuer of the XML is still written under it.
+        $this->assertStringContainsString('POSADA LOS ARCOS SA DE CV', $html);
+        $this->assertStringNotContainsString('class="issuer-name"', $html);
+    }
+
+    public function test_an_income_invoice_of_a_hotel_without_a_logo_shows_the_issuer_of_the_xml(): void
+    {
+        $recorder = $this->recordThePrintedHtml();
+
+        $income = CfdiInvoice::query()->findOrFail($this->store($this->owner, 'income')->assertCreated()->json('invoice.id'));
+
+        $this->actingAs($this->owner->fresh())->get(route('app.invoices.download-pdf', $income))->assertOk();
+
+        $this->assertStringContainsString('class="issuer-name">POSADA LOS ARCOS SA DE CV</div>', $recorder->html[0]);
+        $this->assertStringNotContainsString('data:image/png', $recorder->html[0]);
+    }
+
+    public function test_the_expense_pdf_has_no_logo_for_any_role_that_can_download_it(): void
+    {
+        $this->giveTheHotelALogo();
+        $recorder = $this->recordThePrintedHtml();
+        $expense = CfdiInvoice::query()->findOrFail($this->store($this->owner, 'expense', $this->otherXml('EEEEEEEE-1111-4222-8333-444444444444'))->assertCreated()->json('invoice.id'));
+
+        foreach ([$this->owner, $this->manager, $this->accountant] as $user) {
+            $this->actingAs($user->fresh())->get(route('app.invoices.download-pdf', $expense))->assertOk();
+        }
+
+        $this->assertCount(3, $recorder->html);
+        foreach ($recorder->html as $html) {
+            $this->assertStringNotContainsString('data:image/png', $html);
+        }
     }
 
     public function test_an_invoice_with_too_many_concepts_sends_the_person_back_with_a_message_instead_of_failing(): void

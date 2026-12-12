@@ -130,7 +130,7 @@ class CfdiInvoiceController extends Controller
     }
 
     /**
-     * The printed version, made on the spot from the stored XML with the hotel's current logo.
+     * The printed version, made on the spot from the stored XML. Income invoices carry the hotel's current logo.
      */
     public function downloadPdf(Request $request, CfdiInvoice $cfdiInvoice, CfdiXmlParserService $parser, CfdiPdfService $pdf): Response|RedirectResponse
     {
@@ -150,7 +150,10 @@ class CfdiInvoiceController extends Controller
             return $this->cannotPrint(__('invoices.pdf_too_many_concepts'));
         }
 
-        return response($pdf->render($cfdi, $user->hotel, true, null, null), 200, [
+        // The hotel's logo goes only on the invoices the hotel issued. On an expense invoice the issuer is the supplier.
+        $withLogo = $cfdiInvoice->type === CfdiInvoiceType::Income;
+
+        return response($pdf->render($cfdi, $user->hotel, $withLogo, null, null), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => $this->attachment($cfdiInvoice, 'pdf'),
             'Cache-Control' => 'no-store, private',

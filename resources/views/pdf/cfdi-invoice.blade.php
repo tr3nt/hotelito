@@ -28,7 +28,7 @@
         .strong { font-weight: bold; }
         .mono { font-family: 'DejaVu Sans Mono', monospace; font-size: 6px; line-height: 1.45; color: #374151; }
         .label { font-size: 6.8px; text-transform: uppercase; letter-spacing: 0.4px; color: #6B7280; }
-        .hotel-name { font-size: 17px; font-weight: bold; color: {{ $accent }}; }
+        .issuer-name { font-size: 17px; font-weight: bold; color: {{ $accent }}; }
         .title-bar { background: {{ $accent }}; color: {{ $accentText }}; padding: 6px 10px; font-size: 13px; font-weight: bold; letter-spacing: 1px; }
         .box { border: 1px solid #D1D5DB; padding: 7px 9px; }
         .section-title { font-size: 7.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: {{ $accent }}; border-bottom: 1.5px solid {{ $accent }}; padding-bottom: 2px; margin-bottom: 4px; }
@@ -48,17 +48,22 @@
         {{ __('cfdi.pdf.footer') }} &nbsp;·&nbsp; {{ __('cfdi.pdf.page') }} <span class="pagenum"></span>
     </div>
 
-    {{-- 1. Header: hotel and issuer on the left, invoice identity on the right --}}
+    {{-- 1. Header: the issuer of the invoice on the left, invoice identity on the right. The logo is the hotel's and
+         only comes for its own (income) invoices; without it the header is the issuer written in the XML, never
+         the hotel: on an expense invoice the issuer is the supplier. --}}
+    @php $issuerName = $cfdi['emisor']['nombre'] ?? $cfdi['emisor']['rfc']; @endphp
     <table>
         <tr>
             <td style="width: 55%; padding-right: 14px;">
                 @if ($logo)
                     <img src="{{ $logo }}" alt="{{ $hotelName }}" style="max-width: 190px; max-height: 64px;">
                 @else
-                    <div class="hotel-name">{{ $hotelName }}</div>
+                    <div class="issuer-name">{{ $issuerName }}</div>
                 @endif
                 <div style="margin-top: 7px;">
-                    <div class="strong" style="font-size: 10px;">{{ $cfdi['emisor']['nombre'] ?? $hotelName }}</div>
+                    @if ($logo)
+                        <div class="strong" style="font-size: 10px;">{{ $issuerName }}</div>
+                    @endif
                     <div><span class="muted">{{ __('cfdi.pdf.rfc') }}:</span> {{ $cfdi['emisor']['rfc'] }}</div>
                     @if ($cfdi['emisor']['regimen_fiscal_label'])
                         <div><span class="muted">{{ __('cfdi.pdf.tax_regime') }}:</span> {{ $cfdi['emisor']['regimen_fiscal_label'] }}</div>

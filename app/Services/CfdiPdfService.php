@@ -71,6 +71,7 @@ class CfdiPdfService
 
         return [
             'cfdi' => $cfdi,
+            // Only the alternative text of the hotel's own logo: it is never printed as the issuer of an invoice.
             'hotelName' => $hotel->name,
             'logo' => $includeLogo ? $this->logoDataUri($hotel) : null,
             'accent' => $accent,

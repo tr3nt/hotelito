@@ -603,15 +603,36 @@ class CfdiPdfTest extends TestCase
         $this->assertMatchesRegularExpression('#<img src="data:image/png;base64,[A-Za-z0-9+/=]+" alt="Posada Los Arcos"#', $html);
         // Nothing is ever downloaded while the PDF is made.
         $this->assertDoesNotMatchRegularExpression('#<img[^>]+src="https?:#i', $html);
-        $this->assertStringNotContainsString('class="hotel-name">Posada', $html);
+        $this->assertStringNotContainsString('class="issuer-name"', $html);
     }
 
-    public function test_without_a_logo_the_name_of_the_hotel_is_shown(): void
+    public function test_without_a_logo_the_header_is_the_issuer_written_in_the_xml(): void
     {
         $html = $this->html($this->hotelA);
 
-        $this->assertStringContainsString('class="hotel-name">Posada Los Arcos</div>', $html);
+        $this->assertStringContainsString('class="issuer-name">POSADA LOS ARCOS SA DE CV</div>', $html);
         $this->assertStringNotContainsString('alt="Posada Los Arcos"', $html);
+    }
+
+    public function test_the_header_never_shows_the_name_of_the_hotel_over_the_issuer_of_another_company(): void
+    {
+        $supplier = str_replace(['Rfc="POS010101AB1"', 'Nombre="POSADA LOS ARCOS SA DE CV"'], ['Rfc="BCE010101AA1"', 'Nombre="BLANCOS DEL CENTRO SA DE CV"'], $this->xml());
+
+        $html = $this->html($this->hotelA, cfdi: $this->parse($supplier));
+
+        $this->assertStringContainsString('class="issuer-name">BLANCOS DEL CENTRO SA DE CV</div>', $html);
+        $this->assertStringContainsString('BCE010101AA1', $html);
+        $this->assertStringNotContainsString('Posada Los Arcos', $html);
+    }
+
+    public function test_an_issuer_without_a_name_is_shown_by_its_rfc_never_as_the_hotel(): void
+    {
+        $nameless = str_replace(' Nombre="POSADA LOS ARCOS SA DE CV"', '', $this->xml());
+
+        $html = $this->html($this->hotelA, cfdi: $this->parse($nameless));
+
+        $this->assertStringContainsString('class="issuer-name">POS010101AB1</div>', $html);
+        $this->assertStringNotContainsString('Posada Los Arcos', $html);
     }
 
     public function test_a_logo_is_not_used_when_the_person_turns_it_off(): void
@@ -621,14 +642,14 @@ class CfdiPdfTest extends TestCase
         $html = $this->html($this->hotelA->fresh(), includeLogo: false);
 
         $this->assertStringNotContainsString('alt="Posada Los Arcos"', $html);
-        $this->assertStringContainsString('class="hotel-name">Posada Los Arcos</div>', $html);
+        $this->assertStringContainsString('class="issuer-name">POSADA LOS ARCOS SA DE CV</div>', $html);
     }
 
     public function test_a_missing_logo_file_falls_back_to_the_name(): void
     {
         $this->hotelA->update(['logo_path' => 'hotels/'.$this->hotelA->id.'/logo_borrado.png']);
 
-        $this->assertStringContainsString('class="hotel-name">Posada Los Arcos</div>', $this->html($this->hotelA->fresh()));
+        $this->assertStringContainsString('class="issuer-name">POSADA LOS ARCOS SA DE CV</div>', $this->html($this->hotelA->fresh()));
     }
 
     public function test_the_pdf_only_uses_the_logo_of_the_hotel_of_the_signed_in_user(): void
@@ -642,7 +663,9 @@ class CfdiPdfTest extends TestCase
 
         $html = $this->html($this->hotelB);
 
-        $this->assertStringContainsString('class="hotel-name">Hotel Boutique Casa Bugambilia</div>', $html);
+        // Hotel B has no logo and its name is never printed: the header is the issuer of the invoice.
+        $this->assertStringContainsString('class="issuer-name">POSADA LOS ARCOS SA DE CV</div>', $html);
+        $this->assertStringNotContainsString('Hotel Boutique Casa Bugambilia', $html);
         $this->assertStringNotContainsString('data:image/png', str_replace($this->qrDataUri($html), '', $html));
     }
 
