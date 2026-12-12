@@ -259,8 +259,16 @@ const statusChanged = computed(() => {
                                 <v-btn variant="tonal" color="secondary" size="small" prepend-icon="mdi-file-code-outline" :href="`/app/invoices/${reservation.cfdi_invoice.id}/xml`">
                                     Descargar XML
                                 </v-btn>
-                                <v-btn variant="tonal" color="primary" size="small" prepend-icon="mdi-file-pdf-box" :href="`/app/invoices/${reservation.cfdi_invoice.id}/pdf`">
-                                    Descargar PDF
+                                <v-btn
+                                    variant="tonal"
+                                    color="primary"
+                                    size="small"
+                                    prepend-icon="mdi-file-pdf-box"
+                                    :href="`/app/invoices/${reservation.cfdi_invoice.id}/pdf`"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    Ver PDF
                                 </v-btn>
                                 <v-btn
                                     v-if="can.manage_invoices"

@@ -569,8 +569,10 @@ const quickActions = {
                                         variant="text"
                                         color="primary"
                                         :href="`/app/invoices/${item.cfdi_invoice.id}/pdf`"
-                                        :aria-label="`Descargar el PDF de la factura de la reserva ${item.code}`"
-                                        title="Descargar PDF de la factura"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        :aria-label="`Ver el PDF de la factura de la reserva ${item.code} en una pestaña nueva`"
+                                        title="Ver PDF de la factura"
                                     />
                                 </template>
                                 <v-btn

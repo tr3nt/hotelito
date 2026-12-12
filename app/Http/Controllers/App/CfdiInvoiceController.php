@@ -123,14 +123,15 @@ class CfdiInvoiceController extends Controller
 
         return response($cfdiInvoice->xml_content, 200, [
             'Content-Type' => 'application/xml; charset=UTF-8',
-            'Content-Disposition' => $this->attachment($cfdiInvoice, 'xml'),
+            'Content-Disposition' => $this->disposition($cfdiInvoice, 'xml', HeaderUtils::DISPOSITION_ATTACHMENT),
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
     /**
-     * The printed version, made on the spot from the stored XML. Income invoices carry the hotel's current logo.
+     * The printed version, made on the spot from the stored XML and shown in the browser (`inline`), not saved.
+     * Income invoices carry the hotel's current logo.
      */
     public function downloadPdf(Request $request, CfdiInvoice $cfdiInvoice, CfdiXmlParserService $parser, CfdiPdfService $pdf): Response|RedirectResponse
     {
@@ -155,7 +156,8 @@ class CfdiInvoiceController extends Controller
 
         return response($pdf->render($cfdi, $user->hotel, $withLogo, null, null), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => $this->attachment($cfdiInvoice, 'pdf'),
+            // Inline: the browser shows the PDF (in the new tab the screen opens) and the person saves it if they want to.
+            'Content-Disposition' => $this->disposition($cfdiInvoice, 'pdf', HeaderUtils::DISPOSITION_INLINE),
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -251,10 +253,14 @@ class CfdiInvoiceController extends Controller
         ];
     }
 
-    private function attachment(CfdiInvoice $invoice, string $extension): string
+    /**
+     * `attachment` makes the browser save the file (the XML); `inline` makes it show it (the PDF). Either way the file
+     * keeps the name `{RFC}_{FOLIO_O_UUID}.{extension}` for when it is saved.
+     */
+    private function disposition(CfdiInvoice $invoice, string $extension, string $disposition): string
     {
         return HeaderUtils::makeDisposition(
-            HeaderUtils::DISPOSITION_ATTACHMENT,
+            $disposition,
             CfdiPdfService::fileName($invoice->counterparty()['rfc'], $invoice->reference(), $extension),
         );
     }

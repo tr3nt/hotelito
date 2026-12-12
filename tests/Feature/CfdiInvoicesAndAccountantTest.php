@@ -126,6 +126,17 @@ class CfdiInvoicesAndAccountantTest extends TestCase
         return CfdiInvoice::factory()->for($hotel)->state(['type' => $type])->create($attributes);
     }
 
+    /**
+     * The PDF is shown in the browser (`inline`), not saved: it opens in the new tab of its button.
+     */
+    private function assertInlinePdf(TestResponse $response, string $fileName): void
+    {
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $this->assertSame('inline; filename='.$fileName, $response->headers->get('Content-Disposition'));
+        $this->assertStringNotContainsString('attachment', (string) $response->headers->get('Content-Disposition'));
+    }
+
     // ----------------------------------------------------------------------------------------------------
     // Accounting role
     // ----------------------------------------------------------------------------------------------------
@@ -166,7 +177,7 @@ class CfdiInvoicesAndAccountantTest extends TestCase
 
         $pdf = $this->actingAs($this->accountant->fresh())->get(route('app.invoices.download-pdf', $stored))->assertOk();
         $this->assertStringStartsWith('%PDF-', $pdf->getContent());
-        $this->assertStringStartsWith('application/pdf', (string) $pdf->headers->get('Content-Type'));
+        $this->assertInlinePdf($pdf, 'XAXX010101000_A1024.pdf');
 
         $this->actingAs($this->accountant->fresh())->delete(route('app.invoices.destroy', $stored))->assertRedirect();
         $this->assertModelMissing($stored);
@@ -386,6 +397,38 @@ class CfdiInvoicesAndAccountantTest extends TestCase
         $invoice = CfdiInvoice::query()->findOrFail($this->store($this->owner, 'income', $original)->assertCreated()->json('invoice.id'));
 
         $this->assertSame($original, $this->actingAs($this->owner->fresh())->get(route('app.invoices.download-xml', $invoice))->getContent());
+    }
+
+    public function test_the_pdf_opens_in_the_browser_and_the_xml_is_still_saved_as_a_file(): void
+    {
+        $invoice = CfdiInvoice::query()->findOrFail($this->store($this->owner)->assertCreated()->json('invoice.id'));
+
+        $pdf = $this->actingAs($this->owner->fresh())->get(route('app.invoices.download-pdf', $invoice))->assertOk();
+        $xml = $this->actingAs($this->owner->fresh())->get(route('app.invoices.download-xml', $invoice))->assertOk();
+
+        $this->assertInlinePdf($pdf, 'XAXX010101000_A1024.pdf');
+        $this->assertSame('no-store, private', $pdf->headers->get('Cache-Control'));
+        $this->assertSame('nosniff', $pdf->headers->get('X-Content-Type-Options'));
+
+        // The XML does not change: it is downloaded.
+        $this->assertSame('attachment; filename=XAXX010101000_A1024.xml', $xml->headers->get('Content-Disposition'));
+        $this->assertSame('application/xml; charset=UTF-8', $xml->headers->get('Content-Type'));
+    }
+
+    public function test_the_pdf_of_every_role_that_can_see_it_opens_inline_and_an_expense_one_too(): void
+    {
+        $income = CfdiInvoice::query()->findOrFail($this->store($this->owner)->assertCreated()->json('invoice.id'));
+        $expenseXml = str_replace(['Rfc="POS010101AB1"', self::UUID, 'Folio="1024"'], ['Rfc="BCE010101AA1"', 'FFFFFFFF-1111-4222-8333-444444444444', 'Folio="55"'], $this->xml());
+        $expense = CfdiInvoice::query()->findOrFail($this->store($this->owner, 'expense', $expenseXml)->assertCreated()->json('invoice.id'));
+
+        foreach ([$this->owner, $this->manager, $this->accountant, $this->receptionist] as $user) {
+            $this->assertInlinePdf($this->actingAs($user->fresh())->get(route('app.invoices.download-pdf', $income))->assertOk(), 'XAXX010101000_A1024.pdf');
+        }
+
+        // An expense invoice is named after its supplier.
+        foreach ([$this->owner, $this->manager, $this->accountant] as $user) {
+            $this->assertInlinePdf($this->actingAs($user->fresh())->get(route('app.invoices.download-pdf', $expense))->assertOk(), 'BCE010101AA1_A55.pdf');
+        }
     }
 
     public function test_the_download_names_use_the_rfc_of_the_other_side_and_the_folio_or_the_uuid(): void
@@ -640,7 +683,7 @@ class CfdiInvoicesAndAccountantTest extends TestCase
         $invoice = CfdiInvoice::query()->findOrFail($income->json('invoice.id'));
 
         $this->assertSame($this->xml(), $this->actingAs($this->receptionist->fresh())->get(route('app.invoices.download-xml', $invoice))->assertOk()->getContent());
-        $this->assertStringStartsWith('%PDF-', $this->actingAs($this->receptionist->fresh())->get(route('app.invoices.download-pdf', $invoice))->assertOk()->getContent());
+        $this->assertInlinePdf($this->actingAs($this->receptionist->fresh())->get(route('app.invoices.download-pdf', $invoice))->assertOk(), 'XAXX010101000_A1024.pdf');
 
         // Not the expense tab, not uploading an expense, not seeing or deleting anything of that type or any other.
         $this->actingAs($this->receptionist->fresh())->get(route('app.invoices.index', ['tab' => 'expense']))->assertForbidden();

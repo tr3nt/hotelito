@@ -279,8 +279,10 @@ function confirmDelete() {
                                 variant="text"
                                 color="primary"
                                 :href="`/app/invoices/${item.id}/pdf`"
-                                :aria-label="`Descargar el PDF de la factura ${item.reference}`"
-                                title="Descargar PDF"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                :aria-label="`Ver el PDF de la factura ${item.reference} en una pestaña nueva`"
+                                title="Ver PDF"
                             />
                             <v-btn
                                 v-if="canManage"

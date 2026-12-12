@@ -284,11 +284,11 @@ Roles: Dueño y Encargado entran a todo. Contabilidad entra solo a esta sección
 1. Menú **Facturas** → pestaña **Ingresos**.
 2. Filtra con **Desde** y **Hasta** (fecha de la factura) y con el buscador por cliente, RFC, folio o UUID. **Limpiar** quita los filtros. Arriba ves cuántas facturas coinciden y cuánto suman.
 3. Pulsa **Subir XML de ingreso**, elige el XML (máximo 2 MB) y, si quieres, escribe una nota. La misma factura (UUID) no se puede cargar dos veces.
-4. En cada fila: **Descargar XML** (el original, intacto, válido ante el SAT), **Descargar PDF** y **Eliminar** (con confirmación; Recepcionista no elimina).
+4. En cada fila: **Descargar XML** (el original, intacto, válido ante el SAT), **Ver PDF** (se abre en una pestaña nueva) y **Eliminar** (con confirmación; Recepcionista no elimina).
 
 ### Facturas de egresos (compras e insumos)
 1. Menú **Facturas** → pestaña **Egresos** (solo Dueño, Encargado y Contabilidad).
-2. Funciona igual que Ingresos: filtros, **Subir XML de egreso**, **Descargar XML**, **Descargar PDF** y **Eliminar**. Aquí el buscador encuentra por proveedor, RFC, folio o UUID.
+2. Funciona igual que Ingresos: filtros, **Subir XML de egreso**, **Descargar XML**, **Ver PDF** y **Eliminar**. Aquí el buscador encuentra por proveedor, RFC, folio o UUID.
 
 ### Convertidor rápido
 1. Menú **Facturas** → pestaña **Convertidor rápido**.
@@ -298,7 +298,7 @@ Roles: Dueño y Encargado entran a todo. Contabilidad entra solo a esta sección
 ### Factura de una reserva
 1. Menú **Reservas** → abre la reserva → **Agregar factura** (o **Editar factura**).
 2. En **Archivo CFDI (XML)** elige el XML y pulsa **Cargar XML**. Funciona con reservas recientes y pasadas.
-3. La reserva queda **Facturada** sola, con el folio de la factura. Después puedes **Descargar XML**, **Descargar PDF** o **Quitar XML** (si lo quitas, la reserva vuelve a **Pendiente por facturar**). En el listado de reservas con factura también aparecen los botones de XML y PDF.
+3. La reserva queda **Facturada** sola, con el folio de la factura. Después puedes **Descargar XML**, **Ver PDF** (se abre en una pestaña nueva) o **Quitar XML** (si lo quitas, la reserva vuelve a **Pendiente por facturar**). En el listado de reservas con factura también aparecen los botones de XML y PDF.
 
 ### Rol Contabilidad
 Es un rol para la persona que lleva las facturas (contador o contadora). Al iniciar sesión entra directo a **Facturas** y no ve ninguna otra sección: ni reservas, ni caja, ni personal, ni configuración, ni este asistente. Solo el Dueño crea o edita cuentas en **Equipo**.
