@@ -56,3 +56,53 @@ export async function requestJson(method, url, body = undefined) {
 
     return payload;
 }
+
+function httpError(status, payload) {
+    const error = new Error(`Request failed with status ${status}`);
+    error.status = status;
+    error.payload = payload;
+
+    return error;
+}
+
+function sendForm(url, formData) {
+    return fetch(url, {
+        method: 'POST',
+        // No Content-Type: the browser adds the multipart boundary itself.
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': xsrfToken() },
+        credentials: 'same-origin',
+        body: formData,
+    });
+}
+
+/**
+ * Sends a `FormData` (with files) to a JSON endpoint and returns the whole JSON body.
+ * On a failed status it throws an error with `status` and `payload`, like `requestJson`.
+ */
+export async function postFormJson(url, formData) {
+    const response = await sendForm(url, formData);
+    const payload = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        throw httpError(response.status, payload);
+    }
+
+    return payload;
+}
+
+/**
+ * Sends a `FormData` to an endpoint that answers with a file and returns `{ blob, filename }`.
+ * A failure is read as JSON (Laravel's validation errors) and thrown like in `postFormJson`.
+ */
+export async function postFormBlob(url, formData) {
+    const response = await sendForm(url, formData);
+
+    if (!response.ok) {
+        throw httpError(response.status, await response.json().catch(() => null));
+    }
+
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+    const filename = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] ?? 'factura.pdf';
+
+    return { blob: await response.blob(), filename: decodeURIComponent(filename) };
+}

@@ -84,6 +84,7 @@ return [
         'record_expense' => 'registrar un gasto',
         'cash_shift' => 'abrir o cerrar un turno de caja',
         'public_api' => 'conectar el sitio web del hotel (llave de acceso y dominios permitidos)',
+        'cfdi_pdf' => 'generar el PDF de una factura a partir de su XML',
     ],
     'sections' => [
         'dashboard' => 'Inicio',
@@ -97,6 +98,7 @@ return [
         'guests' => 'Huéspedes',
         'payments' => 'Caja / Finanzas',
         'cash_shifts' => 'Corte de caja por turno',
+        'cfdi_pdf' => 'Factura PDF (XML)',
         'expenses' => 'Gastos',
         'balance' => 'Balance',
         'staff' => 'Personal',

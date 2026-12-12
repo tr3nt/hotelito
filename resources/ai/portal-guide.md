@@ -270,6 +270,20 @@ Roles: Dueño, Encargado y Recepcionista abren y cierran turnos. Limpieza / Cama
 
 Pantalla para abrir con `navigate_to_section`: `cash_shifts`.
 
+## cfdi_pdf
+Generar el PDF (representación impresa) de una factura CFDI 3.3 o 4.0 a partir de su archivo XML, con el logo del hotel y el código QR del SAT.
+
+Roles: Dueño, Encargado y Recepcionista. Limpieza / Camarista no entra a esta sección. Hotelito no timbra facturas: solo imprime una que ya está timbrada.
+
+### Generar el PDF de una factura
+1. Menú **Factura PDF (XML)**.
+2. Arrastra el archivo XML de la factura timbrada o pulsa **Elegir archivo XML** (máximo 2 MB). El archivo no se guarda en el servidor.
+3. Revisa la tarjeta **Revisa tu factura**: emisor, receptor, folio fiscal (UUID), fecha, conceptos y total. Si el XML no es un CFDI válido o no está timbrado, aparece un aviso en rojo con el motivo.
+4. En **Personaliza** elige si va **Incluir logo del hotel** (el logo se sube en Configuración → Logo del hotel), el **Color de acento** y, si quieres, una **Nota adicional en el PDF** (por ejemplo el folio de la reserva).
+5. Pulsa **Generar y descargar PDF**, o **Abrir en nueva pestaña** para imprimirlo directo. El archivo se llama con el RFC del receptor y el folio, por ejemplo `XAXX010101000_A1024.pdf`.
+
+Pantalla para abrir con `navigate_to_section`: `cfdi_pdf`.
+
 ## expenses_and_balance
 Gastos operativos del hotel y balance del mes.
 

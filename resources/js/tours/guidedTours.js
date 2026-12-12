@@ -132,6 +132,29 @@ export const guidedTours = {
             },
         ],
     },
+    cfdi_pdf: {
+        url: '/app/cfdi-pdf',
+        steps: [
+            {
+                selector: '[data-tour="cfdi-upload"]',
+                title: 'Sube el XML de la factura',
+                description: 'Arrastra aquí el archivo XML de tu factura timbrada (CFDI 3.3 o 4.0) o elígelo desde tu equipo. Lo revisamos al momento y no se guarda en el servidor.',
+                side: 'bottom',
+            },
+            {
+                selector: '[data-tour="cfdi-options"]',
+                title: 'Personaliza el PDF',
+                description: 'Elige si lleva el logo de tu hotel, el color de acento y, si quieres, una nota como el folio de la reserva.',
+                side: 'left',
+            },
+            {
+                selector: '[data-tour="btn-generate-cfdi-pdf"]',
+                title: 'Genera el PDF',
+                description: 'Cuando el XML esté revisado, descarga el PDF con el código QR del SAT. También puedes abrirlo en otra pestaña para imprimirlo.',
+                side: 'left',
+            },
+        ],
+    },
 };
 
 const WAIT_FOR_ELEMENT_MS = 2000;

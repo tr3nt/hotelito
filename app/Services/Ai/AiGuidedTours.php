@@ -30,6 +30,7 @@ class AiGuidedTours
         'record_expense' => ['section' => 'expenses', 'permissions' => []],
         'cash_shift' => ['section' => 'cash_shifts', 'permissions' => []],
         'public_api' => ['section' => 'settings', 'permissions' => [Permission::ManagePublicApi]],
+        'cfdi_pdf' => ['section' => 'cfdi_pdf', 'permissions' => []],
     ];
 
     /**
@@ -44,6 +45,7 @@ class AiGuidedTours
         'rooms' => 'add_room',
         'expenses_and_balance' => 'record_expense',
         'settings' => 'public_api',
+        'cfdi_pdf' => 'cfdi_pdf',
     ];
 
     public function __construct(private AiNavigation $navigation) {}
@@ -72,6 +74,8 @@ class AiGuidedTours
             $task('agreg|anad|registr|cre|hag|hac|nuev|captur', 'habitacion') => 'add_room',
             $task('agreg|anad|registr|cre|nuev|captur|alta', 'huesped') => 'add_guest',
             $task('agreg|anad|registr|cre|hag|hac|nuev|captur|apart', 'reserv') => 'create_reservation',
+            // Needs "pdf", "xml" or "cfdi": «¿cómo genero una factura?» may mean stamping one, which Hotelito does not do.
+            $task('gener|cre|hag|hac|imprim|obt|sac|convert|descarg', '(?:pdf|xml|cfdi)\b') => 'cfdi_pdf',
             $task('conect|integr|vincul|activ|gener|configur', '(?:(?:sitio|pagina) web|api|llave)\b') => 'public_api',
             // The supplies tour is about the traffic light and the catalog, not about reports or the shopping list.
             preg_match('/\b(?:insumos?|semaforo)\b/', $text) === 1

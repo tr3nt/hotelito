@@ -1904,6 +1904,7 @@ class AiReceptionistTest extends TestCase
             'guests' => ['guests', '/app/guests', 'Huéspedes'],
             'payments' => ['payments', '/app/payments', 'Caja / Finanzas'],
             'cash_shifts' => ['cash_shifts', '/app/cash-shifts', 'Corte de caja por turno'],
+            'cfdi_pdf' => ['cfdi_pdf', '/app/cfdi-pdf', 'Factura PDF (XML)'],
             'expenses' => ['expenses', '/app/expenses', 'Gastos'],
             'balance' => ['balance', '/app/balance', 'Balance'],
             'staff' => ['staff', '/app/staff', 'Personal'],
@@ -1932,7 +1933,7 @@ class AiReceptionistTest extends TestCase
     public static function sectionsByRole(): array
     {
         $everyone = ['housekeeping', 'supplies'];
-        $frontDesk = ['dashboard', 'reservations', 'rooms', 'room_types', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', ...$everyone];
+        $frontDesk = ['dashboard', 'reservations', 'rooms', 'room_types', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', 'cfdi_pdf', ...$everyone];
         $spacesAdmin = ['spaces', 'space_types'];
         $spaces = ['space_bookings'];
 
@@ -2371,7 +2372,7 @@ class AiReceptionistTest extends TestCase
     private function guideTopics(): array
     {
         return [
-            'reservations', 'rooms', 'spaces', 'space_bookings', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', 'expenses_and_balance',
+            'reservations', 'rooms', 'spaces', 'space_bookings', 'seasonal_rates', 'guests', 'payments', 'cash_shifts', 'cfdi_pdf', 'expenses_and_balance',
             'staff', 'housekeeping_and_supplies', 'team_and_roles', 'settings',
         ];
     }
@@ -2406,6 +2407,7 @@ class AiReceptionistTest extends TestCase
             'seasonal_rates' => ['seasonal_rates', ['Nueva temporada', 'Porcentaje sobre tarifa base', 'Precio fijo por noche (MXN)', 'Todo el hotel']],
             'guests' => ['guests', ['Nuevo huésped', 'Huésped VIP', 'Solo VIP', 'WhatsApp']],
             'payments' => ['payments', ['Registrar pago / devolución', 'Devolución', 'Neto en caja', 'Cobros de reservas']],
+            'cfdi_pdf' => ['cfdi_pdf', ['Factura PDF (XML)', 'Elegir archivo XML', 'Incluir logo del hotel', 'Color de acento', 'Generar y descargar PDF', 'Abrir en nueva pestaña']],
             'expenses_and_balance' => ['expenses_and_balance', ['Registrar gasto', 'Gastos operativos', 'Utilidad estimada', 'Balance']],
             'staff' => ['staff', ['Nuevo empleado', 'Registrar pago', 'Propina', 'Adelanto']],
             'housekeeping_and_supplies' => ['housekeeping_and_supplies', ['Marcar como limpia', 'Reportar falla', 'Por terminarse', 'Enviar lista de compras por WhatsApp', 'Frigobar', 'Cantidad a comprar']],
@@ -2578,6 +2580,7 @@ class AiReceptionistTest extends TestCase
             'add_room' => ['add_room', '/app/rooms'],
             'record_expense' => ['record_expense', '/app/expenses'],
             'cash_shift' => ['cash_shift', '/app/cash-shifts'],
+            'cfdi_pdf' => ['cfdi_pdf', '/app/cfdi-pdf'],
             'public_api' => ['public_api', '/app/settings'],
         ];
     }
@@ -2627,6 +2630,7 @@ class AiReceptionistTest extends TestCase
             'manager connects the website' => [UserRole::Manager, 'public_api'],
             'receptionist connects the website' => [UserRole::Receptionist, 'public_api'],
             'housekeeping connects the website' => [UserRole::Housekeeping, 'public_api'],
+            'housekeeping prints an invoice' => [UserRole::Housekeeping, 'cfdi_pdf'],
         ];
     }
 
@@ -2716,7 +2720,7 @@ class AiReceptionistTest extends TestCase
             $tools = collect($data['tools'])->keyBy('function.name');
 
             $this->assertSame(
-                ['create_reservation', 'add_guest', 'manage_supplies', 'add_room', 'record_expense', 'cash_shift', 'public_api'],
+                ['create_reservation', 'add_guest', 'manage_supplies', 'add_room', 'record_expense', 'cash_shift', 'public_api', 'cfdi_pdf'],
                 $tools['start_guided_tour']['function']['parameters']['properties']['tour_id']['enum'],
             );
             $this->assertStringContainsString('start_guided_tour', $data['messages'][0]['content']);
@@ -2762,7 +2766,7 @@ class AiReceptionistTest extends TestCase
 
         // Every element a step points at is marked in a page of the panel.
         preg_match_all('/selector: \'\[data-tour="([a-z-]+)"\]\'/', $registry, $selectors);
-        $this->assertCount(15, $selectors[1]);
+        $this->assertCount(18, $selectors[1]);
         // The pages of the panel and the components they are made of (a tour can point inside a card or a dialog).
         $pages = collect([...glob(resource_path('js/Pages/App/*/*.vue')), ...glob(resource_path('js/Components/*.vue'))])
             ->map(fn (string $path): string => (string) file_get_contents($path))
@@ -2860,6 +2864,8 @@ class AiReceptionistTest extends TestCase
             'connect the website' => ['¿Cómo conecto mi sitio web con Hotelito?', 'public_api'],
             'generate the api key' => ['¿Cómo genero la API key?', 'public_api'],
             'website connection guide' => ['Guía para integrar mi página web', 'public_api'],
+            'invoice pdf from xml' => ['¿Cómo genero el PDF de una factura desde su XML?', 'cfdi_pdf'],
+            'convert xml to pdf' => ['Enséñame a convertir mi XML en PDF', 'cfdi_pdf'],
             // Orders and other tasks never start a tour.
             'an order, not a question' => ['Crea una reserva para Ana del 5 al 7 de diciembre', null],
             'check-in of a reservation' => ['¿Cómo hago el check-in de una reserva?', null],
@@ -2871,6 +2877,8 @@ class AiReceptionistTest extends TestCase
             'a payment' => ['¿Cómo registro un pago?', null],
             'a season' => ['¿Cómo agrego una temporada?', null],
             'check-in time' => ['¿Cómo cambio la hora de check-in?', null],
+            'stamping an invoice is not the pdf' => ['¿Cómo genero una factura?', null],
+            'a report' => ['¿Cómo genero un reporte?', null],
             'cancellation policy' => ['¿Cómo configuro la política de cancelación?', null],
             'the website of another hotel' => ['¿Cuál es el sitio web del hotel?', null],
         ];

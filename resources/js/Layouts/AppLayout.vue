@@ -75,6 +75,14 @@ const navItems = computed(() => [
         visible: can.value.access_front_desk === true,
     },
     {
+        title: 'Factura PDF (XML)',
+        icon: 'mdi-file-pdf-box',
+        href: '/app/cfdi-pdf',
+        active: page.url.startsWith('/app/cfdi-pdf'),
+        soon: false,
+        visible: can.value.access_front_desk === true,
+    },
+    {
         title: 'Asistente IA',
         icon: 'mdi-robot-outline',
         href: '/app/ai-receptionist',

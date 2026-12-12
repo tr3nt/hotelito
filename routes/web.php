@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\HotelController as AdminHotelController;
 use App\Http\Controllers\App\AiReceptionistController;
 use App\Http\Controllers\App\BalanceController;
 use App\Http\Controllers\App\CashShiftsController;
+use App\Http\Controllers\App\CfdiPdfController;
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\ExpenseController;
 use App\Http\Controllers\App\GuestController;
@@ -183,6 +184,11 @@ Route::prefix('app')
             Route::get('/cash-shifts', [CashShiftsController::class, 'index'])->name('cash-shifts.index');
             Route::post('/cash-shifts/open', [CashShiftsController::class, 'open'])->name('cash-shifts.open');
             Route::post('/cash-shifts/{cashShift}/close', [CashShiftsController::class, 'close'])->name('cash-shifts.close');
+
+            // Printed version (PDF) of a stamped CFDI, made from its XML.
+            Route::get('/cfdi-pdf', [CfdiPdfController::class, 'index'])->name('cfdi-pdf.index');
+            Route::post('/cfdi-pdf/preview', [CfdiPdfController::class, 'preview'])->name('cfdi-pdf.preview');
+            Route::post('/cfdi-pdf/generate', [CfdiPdfController::class, 'generate'])->name('cfdi-pdf.generate');
 
             // AI assistant (the team's internal assistant and the WhatsApp chats): front-desk work. Only owners edit the instructions the AI follows.
             Route::prefix('ai-receptionist')->name('ai-receptionist.')->group(function () {
