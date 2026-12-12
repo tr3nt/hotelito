@@ -10,6 +10,7 @@ return [
     'missing_total' => 'La factura no trae un Total válido.',
     'missing_rfc' => 'La factura no trae el RFC del emisor o del receptor.',
     'no_concepts' => 'La factura no tiene conceptos.',
+    'too_many_concepts' => 'Esta factura tiene :count conceptos y el PDF admite hasta :max. Pídele al emisor que la divida en facturas más pequeñas o imprímela desde su proveedor de facturación.',
     'not_stamped' => 'Esta factura no está timbrada: no contiene el Timbre Fiscal Digital (UUID). Solo podemos imprimir CFDI ya timbrados.',
 
     'xml_required' => 'Elige el archivo XML de tu factura.',

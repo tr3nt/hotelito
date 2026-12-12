@@ -55,7 +55,7 @@ async function chooseFile(chosen) {
         }
     } catch (error) {
         if (request === previewRequest) {
-            previewError.value = errorMessage(error, 'No pudimos revisar el archivo. Inténtalo de nuevo.');
+            previewError.value = errorMessage(error, `No pudimos revisar el archivo (${failureCode(error)}). Inténtalo de nuevo.`);
         }
     } finally {
         if (request === previewRequest) {
@@ -75,6 +75,11 @@ function errorMessage(error, fallback) {
     return error.payload?.errors?.xml?.[0]
         ?? Object.values(error.payload?.errors ?? {})[0]?.[0]
         ?? fallback;
+}
+
+// What failed, in a few words, so a problem can be reported without opening the browser's tools.
+function failureCode(error) {
+    return error.status ? `error ${error.status}${error.payload?.message ? `: ${error.payload.message}` : ''}` : 'sin conexión con el servidor';
 }
 
 function onPicked(event) {
@@ -145,7 +150,7 @@ async function makePdf(mode) {
         }
     } catch (error) {
         tab?.close();
-        notifications.error(errorMessage(error, 'No pudimos generar el PDF. Inténtalo de nuevo.'));
+        notifications.error(errorMessage(error, `No pudimos generar el PDF (${failureCode(error)}). Inténtalo de nuevo.`));
     } finally {
         generating.value = null;
     }

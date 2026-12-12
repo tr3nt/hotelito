@@ -438,6 +438,22 @@ class CfdiPdfTest extends TestCase
         }
     }
 
+    public function test_an_invoice_with_too_many_concepts_is_refused_instead_of_running_out_of_memory(): void
+    {
+        preg_match('#<cfdi:Concepto .*?</cfdi:Concepto>#s', $this->xml(), $concept);
+        $withConcepts = fn (int $count): string => str_replace($concept[0], str_repeat($concept[0], $count), $this->xml());
+
+        $this->actingAs($this->owner)->postJson(route('app.cfdi-pdf.preview'), ['xml' => $this->upload($withConcepts(CfdiPdfService::MAX_CONCEPTS))])
+            ->assertOk()
+            ->assertJsonCount(CfdiPdfService::MAX_CONCEPTS, 'conceptos');
+
+        foreach (['preview', 'generate'] as $action) {
+            $this->actingAs($this->owner)->postJson(route("app.cfdi-pdf.{$action}"), ['xml' => $this->upload($withConcepts(CfdiPdfService::MAX_CONCEPTS + 1))])
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.xml.0', fn (string $text): bool => str_contains($text, '151 conceptos') && str_contains($text, 'hasta 150'));
+        }
+    }
+
     public function test_the_preview_never_returns_seals_or_certificates(): void
     {
         $content = $this->actingAs($this->owner)

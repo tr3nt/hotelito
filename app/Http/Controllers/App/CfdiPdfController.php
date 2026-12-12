@@ -86,10 +86,17 @@ class CfdiPdfController extends Controller
     private function parse(PreviewCfdiRequest $request, CfdiXmlParserService $parser): array
     {
         try {
-            return $parser->parse((string) file_get_contents($request->file('xml')->getRealPath()));
+            $cfdi = $parser->parse((string) file_get_contents($request->file('xml')->getRealPath()));
         } catch (InvalidCfdiException $exception) {
             throw ValidationException::withMessages(['xml' => $exception->getMessage()]);
         }
+
+        // Told at the preview, so nobody gets as far as the button to learn the PDF cannot be made.
+        if (count($cfdi['conceptos']) > CfdiPdfService::MAX_CONCEPTS) {
+            throw ValidationException::withMessages(['xml' => __('cfdi.too_many_concepts', ['count' => count($cfdi['conceptos']), 'max' => CfdiPdfService::MAX_CONCEPTS])]);
+        }
+
+        return $cfdi;
     }
 
     /**

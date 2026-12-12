@@ -25,6 +25,13 @@ class CfdiPdfService
     /** Hotelito's bugambilia, the brand color of the panel. */
     public const DEFAULT_ACCENT = '#C23B5A';
 
+    /**
+     * Most concepts the printed version supports. DomPDF keeps the whole document in memory: around 150 concepts it
+     * already uses most of the 128 MB a web request usually gets, and a few hundred end in a fatal error.
+     * Hotel invoices have a handful of lines (the largest of 2,066 real ones had 46).
+     */
+    public const MAX_CONCEPTS = 150;
+
     private const LOGO_MAX_WIDTH = 480;
 
     private const LOGO_MAX_HEIGHT = 160;
