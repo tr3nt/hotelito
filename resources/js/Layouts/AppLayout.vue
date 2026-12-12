@@ -126,7 +126,13 @@ function logout() {
         >
             <div class="pa-5 pb-4">
                 <div class="d-flex align-center ga-3">
-                    <v-avatar color="primary" rounded="lg" size="48">
+                    <div
+                        v-if="hotel?.logo_url"
+                        class="hotel-logo d-flex align-center justify-center rounded-lg border bg-surface flex-shrink-0"
+                    >
+                        <img :src="hotel.logo_url" :alt="`Logo de ${hotel.name}`" class="hotel-logo__image">
+                    </div>
+                    <v-avatar v-else color="primary" rounded="lg" size="48">
                         <v-icon icon="mdi-bed-double-outline" color="white" size="28" />
                     </v-avatar>
                     <div class="min-width-0">
@@ -235,5 +241,21 @@ function logout() {
 
 .min-width-0 {
     min-width: 0;
+}
+
+/* The hotel's own logo takes the place of the Hotelito icon: same height, a little wider for horizontal logos. */
+.hotel-logo {
+    height: 48px;
+    min-width: 48px;
+    max-width: 96px;
+    padding: 4px;
+    overflow: hidden;
+}
+
+.hotel-logo__image {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 6px;
 }
 </style>

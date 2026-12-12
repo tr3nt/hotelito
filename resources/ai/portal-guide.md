@@ -398,6 +398,12 @@ Roles: solo el Dueño. Las instrucciones de la IA las edita únicamente el Dueñ
 2. Escribe en **Instrucciones o preguntas frecuentes** lo que el asistente y la recepcionista de WhatsApp deben saber (mascotas, estacionamiento, desayunos, etc.). La IA ya conoce los datos, horarios, políticas y habitaciones del hotel.
 3. Pulsa **Guardar instrucciones**.
 
+### Logo del hotel
+1. Menú **Configuración** → tarjeta **Logo del hotel**. Solo el Dueño entra a Configuración.
+2. Elige una imagen PNG, JPG o WebP de máximo 2 MB (no se aceptan SVG). Verás una vista previa antes de guardar.
+3. Pulsa **Guardar logo**. El logo aparece en el menú lateral en lugar del ícono de Hotelito. Subir otra imagen reemplaza la anterior.
+4. **Quitar logo** (pide confirmación) borra la imagen y regresa el ícono de Hotelito.
+
 ### Integración web (sitio web del hotel)
 1. Menú **Configuración** → tarjeta **Integración web**. Solo el Dueño entra a Configuración, así que él conecta el sitio web del hotel con Hotelito.
 2. Pulsa **Generar API Key**, copia la llave con **Copiar llave** y guárdala en un lugar seguro: solo se muestra una vez. Si ya existe una, **Regenerar API Key** deja de funcionar la anterior de inmediato.

@@ -91,7 +91,9 @@ class AuthenticationTest extends TestCase
                 ->missing('auth.user.remember_token')
                 ->missing('auth.user.hotel_id')
                 ->has('auth.user', 6)
-                ->has('auth.hotel', 9));
+                // The logo shows as a URL only: never the stored path.
+                ->missing('auth.hotel.logo_path')
+                ->has('auth.hotel', 10));
     }
 
     public function test_login_fails_with_a_wrong_password(): void

@@ -10,6 +10,7 @@ use App\Http\Controllers\App\CashShiftsController;
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\ExpenseController;
 use App\Http\Controllers\App\GuestController;
+use App\Http\Controllers\App\HotelLogoController;
 use App\Http\Controllers\App\HotelSettingsController;
 use App\Http\Controllers\App\HousekeepingController;
 use App\Http\Controllers\App\HousekeepingMinibarController;
@@ -233,6 +234,11 @@ Route::prefix('app')
                 Route::put('/', [HotelSettingsController::class, 'update'])->name('update');
             });
 
+            // Logo of the hotel: owners and managers.
+            Route::middleware('can:manage_logo')->prefix('settings/logo')->name('settings.logo.')->group(function () {
+                Route::post('/', [HotelLogoController::class, 'update'])->name('update');
+                Route::delete('/', [HotelLogoController::class, 'destroy'])->name('destroy');
+            });
             // Connection with the hotel's website (public API key and allowed origins): owners and managers.
             Route::middleware('can:manage_public_api')->prefix('settings/public-api')->name('settings.public-api.')->group(function () {
                 Route::post('/generate-key', [PublicApiSettingsController::class, 'generateKey'])->name('generate-key');

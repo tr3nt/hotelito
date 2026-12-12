@@ -2410,7 +2410,7 @@ class AiReceptionistTest extends TestCase
             'staff' => ['staff', ['Nuevo empleado', 'Registrar pago', 'Propina', 'Adelanto']],
             'housekeeping_and_supplies' => ['housekeeping_and_supplies', ['Marcar como limpia', 'Reportar falla', 'Por terminarse', 'Enviar lista de compras por WhatsApp', 'Frigobar', 'Cantidad a comprar']],
             'team_and_roles' => ['team_and_roles', ['Agregar miembro', 'Dueño', 'Encargado', 'Recepcionista', 'Limpieza / Camarista', 'Desactivar']],
-            'settings' => ['settings', ['Hora de check-in', 'Zona horaria', 'Política de cancelación', 'Instrucciones para la IA', 'Integración web', 'Generar API Key', 'Dominios permitidos', 'Modo oscuro']],
+            'settings' => ['settings', ['Hora de check-in', 'Zona horaria', 'Política de cancelación', 'Instrucciones para la IA', 'Logo del hotel', 'Guardar logo', 'Quitar logo', 'Integración web', 'Generar API Key', 'Dominios permitidos', 'Modo oscuro']],
         ];
     }
 

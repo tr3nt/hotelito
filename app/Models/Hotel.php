@@ -10,10 +10,12 @@ use Carbon\CarbonImmutable;
 use Database\Factories\HotelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * The tenant. It does not use BelongsToHotel because it is the owner of the scope.
@@ -40,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'telegram_enabled',
     'telegram_bot_token',
     'currency',
+    'logo_path',
     'public_api_enabled',
     'allowed_web_origins',
     'plan',
@@ -120,6 +123,16 @@ class Hotel extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    /**
+     * Public URL of the hotel's logo, or null when it has none.
+     *
+     * @return Attribute<string|null, never>
+     */
+    protected function logoUrl(): Attribute
+    {
+        return Attribute::get(fn (): ?string => filled($this->logo_path) ? Storage::disk('public')->url($this->logo_path) : null);
     }
 
     /**

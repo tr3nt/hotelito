@@ -90,6 +90,7 @@ class HandleInertiaRequests extends Middleware
                 'timezone' => $hotel->timezone,
                 'check_in_time' => $hotel->check_in_time,
                 'check_out_time' => $hotel->check_out_time,
+                'logo_url' => $hotel->logo_url,
                 // Events only show up once the hotel has registered a space to rent.
                 'has_spaces' => $hotel->spaces()->exists(),
             ],

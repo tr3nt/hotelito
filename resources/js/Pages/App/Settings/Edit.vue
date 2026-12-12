@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '../../../Layouts/AppLayout.vue';
+import HotelLogoCard from '../../../Components/HotelLogoCard.vue';
 import PublicApiSettingsCard from '../../../Components/PublicApiSettingsCard.vue';
 import { usePermissions } from '../../../utils/permissions';
 
@@ -240,6 +241,8 @@ function submit() {
                 </v-btn>
             </div>
         </v-form>
+
+        <HotelLogoCard v-if="can.manage_logo" class="mt-6" />
 
         <PublicApiSettingsCard
             v-if="publicApi && can.manage_public_api"
