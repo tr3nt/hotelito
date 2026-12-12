@@ -6,6 +6,7 @@ namespace App\Actions\PublicApi;
 
 use App\Actions\Spaces\CheckSpaceBookingRulesAction;
 use App\Actions\Spaces\SpaceBookingTimes;
+use App\Enums\BookingSource;
 use App\Enums\SpaceBookingStatus;
 use App\Enums\UserRole;
 use App\Models\Hotel;
@@ -72,6 +73,7 @@ class CreatePublicSpaceBookingAction
                 'guests_count' => $guestsCount,
                 // The client never sets the price.
                 'total_amount' => $space->suggestedTotal($slot['start_time'], $slot['end_time']),
+                'origin' => BookingSource::PublicApi,
                 'notes' => trim(__('public-api.website_note')."\n".trim((string) ($data['notes'] ?? ''))),
             ]);
             $booking->hotel_id = $hotel->id;

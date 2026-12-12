@@ -531,6 +531,7 @@ class AiTools
                 'adults' => $adults,
                 'children' => $children,
                 'source' => $conversation->channel->reservationSource(),
+                'origin' => $conversation->channel->bookingSource(),
                 'status' => ReservationStatus::Pending,
                 'notes' => trim($this->reservationNote($conversation)."\n".trim((string) ($data['notes'] ?? ''))),
             ]);

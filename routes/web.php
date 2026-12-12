@@ -10,6 +10,7 @@ use App\Http\Controllers\App\CashShiftsController;
 use App\Http\Controllers\App\CfdiPdfController;
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\ExpenseController;
+use App\Http\Controllers\App\ExternalBookingNotificationsController;
 use App\Http\Controllers\App\GuestController;
 use App\Http\Controllers\App\HotelLogoController;
 use App\Http\Controllers\App\HotelSettingsController;
@@ -185,6 +186,10 @@ Route::prefix('app')
             Route::post('/cash-shifts/open', [CashShiftsController::class, 'open'])->name('cash-shifts.open');
             Route::post('/cash-shifts/{cashShift}/close', [CashShiftsController::class, 'close'])->name('cash-shifts.close');
 
+            // Polled by the panel to warn about bookings that arrive from the hotel's website or Telegram.
+            Route::get('/notifications/external-bookings', [ExternalBookingNotificationsController::class, 'index'])
+                ->middleware('throttle:60,1')
+                ->name('notifications.external-bookings');
             // Printed version (PDF) of a stamped CFDI, made from its XML.
             Route::get('/cfdi-pdf', [CfdiPdfController::class, 'index'])->name('cfdi-pdf.index');
             Route::post('/cfdi-pdf/preview', [CfdiPdfController::class, 'preview'])->name('cfdi-pdf.preview');

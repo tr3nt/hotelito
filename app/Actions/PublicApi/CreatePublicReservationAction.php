@@ -6,6 +6,7 @@ namespace App\Actions\PublicApi;
 
 use App\Actions\Reservations\CheckRoomAvailabilityAction;
 use App\Actions\Reservations\CreateReservationAction;
+use App\Enums\BookingSource;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
 use App\Models\Hotel;
@@ -83,6 +84,7 @@ class CreatePublicReservationAction
             'adults' => $data['guests_count'],
             'children' => 0,
             'source' => ReservationSource::Direct,
+            'origin' => BookingSource::PublicApi,
             'status' => ReservationStatus::Pending,
             'notes' => trim(__('public-api.website_note')."\n".trim((string) ($data['notes'] ?? ''))),
         ]);

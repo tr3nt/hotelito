@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\BookingSource;
 use App\Enums\InvoiceStatus;
 use App\Enums\ReservationSource;
 use App\Enums\ReservationStatus;
@@ -34,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'nightly_rate',
     'status',
     'source',
+    'origin',
     'notes',
     'requires_invoice',
     'invoice_status',
@@ -58,6 +60,7 @@ class Reservation extends Model
         'extras_amount' => 0,
         'status' => 'confirmed',
         'source' => 'direct',
+        'origin' => 'panel',
         'requires_invoice' => false,
         'invoice_status' => 'not_required',
     ];
@@ -115,6 +118,7 @@ class Reservation extends Model
             'paid_amount' => 'decimal:2',
             'status' => ReservationStatus::class,
             'source' => ReservationSource::class,
+            'origin' => BookingSource::class,
             'checked_in_at' => 'datetime',
             'checked_out_at' => 'datetime',
             'requires_invoice' => 'boolean',

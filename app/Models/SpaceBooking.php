@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\BookingSource;
 use App\Enums\SpaceBookingStatus;
 use App\Models\Concerns\BelongsToHotel;
 use Database\Factories\SpaceBookingFactory;
@@ -31,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'guests_count',
     'total_amount',
     'notes',
+    'origin',
 ])]
 class SpaceBooking extends Model
 {
@@ -44,6 +46,7 @@ class SpaceBooking extends Model
      */
     protected $attributes = [
         'status' => 'pending',
+        'origin' => 'panel',
     ];
 
     /**
@@ -58,6 +61,7 @@ class SpaceBooking extends Model
             'guests_count' => 'integer',
             'total_amount' => 'decimal:2',
             'status' => SpaceBookingStatus::class,
+            'origin' => BookingSource::class,
         ];
     }
 

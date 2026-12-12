@@ -30,4 +30,17 @@ enum AiConversationChannel: string
             self::Telegram => ReservationSource::Other,
         };
     }
+
+    /**
+     * Where the bookings made through this channel say they came from. Only Telegram counts as outside the panel for
+     * now: the assistant of the portal is the team's own work, and WhatsApp bookings are already told apart by their
+     * reservation source (`ReservationSource::Whatsapp`).
+     */
+    public function bookingSource(): BookingSource
+    {
+        return match ($this) {
+            self::Telegram => BookingSource::Telegram,
+            self::Simulator, self::Whatsapp => BookingSource::Panel,
+        };
+    }
 }

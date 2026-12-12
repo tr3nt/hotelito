@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { useDisplay } from 'vuetify';
 import AiAssistantWidget from '../Components/AiAssistantWidget.vue';
@@ -7,6 +7,7 @@ import GlobalSnackbar from '../Components/GlobalSnackbar.vue';
 import { useUiStore } from '../Stores/ui';
 import { usePermissions } from '../utils/permissions';
 import { useAppTheme } from '../composables/useAppTheme';
+import { useExternalBookingPolling } from '../composables/useExternalBookingPolling';
 
 const page = usePage();
 const ui = useUiStore();
@@ -16,6 +17,92 @@ const { isDark, toggleTheme } = useAppTheme();
 const user = computed(() => page.props.auth.user);
 const hotel = computed(() => page.props.auth.hotel);
 const can = usePermissions();
+
+// Bookings that arrive on their own (the hotel's website or Telegram) warn the front desk and refresh the live pages.
+const LIVE_PAGES = ['/app/reservations', '/app/space-bookings', '/app/dashboard'];
+const externalNotice = ref({ visible: false, text: '', url: null });
+let visiting = false;
+let reloadPending = false;
+const removeVisitListeners = [];
+
+function sourcePhrase(item) {
+    return item.source === 'public_api' ? `desde el ${item.source_label}` : `desde ${item.source_label}`;
+}
+
+function noticeText(items) {
+    if (items.length === 1) {
+        const [item] = items;
+
+        return item.type === 'reservation'
+            ? `Nueva reservación ${sourcePhrase(item)}: ${item.title}`
+            : `Nueva solicitud de evento ${sourcePhrase(item)}: ${item.title}`;
+    }
+
+    const sources = [...new Set(items.map((item) => item.source_label))].join(' / ');
+
+    return `Llegaron ${items.length} nuevas solicitudes externas (${sources})`;
+}
+
+function isLivePage() {
+    const path = page.url.split('?')[0];
+
+    return path === '/app' || LIVE_PAGES.some((live) => path === live || path.startsWith(`${live}/`));
+}
+
+/**
+ * Reloads the page's data in place: scroll, open dialogs and what is being typed stay as they are. If the person is in
+ * the middle of another visit (saving a form), it waits for it to end instead of interrupting it.
+ */
+function refreshLivePage() {
+    if (!isLivePage()) {
+        return;
+    }
+
+    if (visiting) {
+        reloadPending = true;
+
+        return;
+    }
+
+    router.reload({ preserveScroll: true, preserveState: true });
+}
+
+function handleExternalBookings(items) {
+    externalNotice.value = { visible: true, text: noticeText(items), url: items[0].url };
+    window.dispatchEvent(new CustomEvent('hotelito:external-bookings-updated', { detail: items }));
+    refreshLivePage();
+}
+
+function viewExternalNotice() {
+    externalNotice.value.visible = false;
+
+    if (externalNotice.value.url) {
+        router.visit(externalNotice.value.url);
+    }
+}
+
+useExternalBookingPolling({
+    enabled: () => can.value.access_front_desk === true,
+    onItems: handleExternalBookings,
+});
+
+onMounted(() => {
+    removeVisitListeners.push(
+        router.on('start', () => {
+            visiting = true;
+        }),
+        router.on('finish', () => {
+            visiting = false;
+
+            if (reloadPending) {
+                reloadPending = false;
+                refreshLivePage();
+            }
+        }),
+    );
+});
+
+onUnmounted(() => removeVisitListeners.forEach((remove) => remove()));
 
 const navItems = computed(() => [
     {
@@ -238,6 +325,23 @@ function logout() {
         <!-- Floating AI assistant, available in the whole panel for the front desk. -->
         <AiAssistantWidget v-if="can.access_front_desk === true" />
         <GlobalSnackbar />
+        <v-snackbar
+            v-model="externalNotice.visible"
+            :timeout="8000"
+            color="secondary"
+            location="top right"
+            multi-line
+            data-testid="external-booking-notice"
+        >
+            <div class="d-flex align-center ga-3">
+                <v-icon icon="mdi-bell-ring-outline" />
+                <span class="text-body-large">{{ externalNotice.text }}</span>
+            </div>
+            <template #actions>
+                <v-btn variant="text" @click="viewExternalNotice">Ver</v-btn>
+                <v-btn icon="mdi-close" variant="text" aria-label="Cerrar aviso" @click="externalNotice.visible = false" />
+            </template>
+        </v-snackbar>
     </v-app>
 </template>
 

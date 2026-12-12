@@ -2400,7 +2400,7 @@ class AiReceptionistTest extends TestCase
     public static function guideContents(): array
     {
         return [
-            'reservations' => ['reservations', ['Nueva reserva', 'Hacer check-in', 'Hacer check-out', 'Agregar cargo', 'Ver cuenta / Imprimir', 'Enviar confirmación por WhatsApp', 'Sí, cancelar']],
+            'reservations' => ['reservations', ['Nueva reserva', 'Hacer check-in', 'Hacer check-out', 'Agregar cargo', 'Ver cuenta / Imprimir', 'Enviar confirmación por WhatsApp', 'Sí, cancelar', 'Reservas que llegan del sitio web o de Telegram', 'Ver']],
             'rooms' => ['rooms', ['Nueva habitación', 'Estado de limpieza', 'Fuera de servicio', 'Tipos de habitación']],
             'spaces' => ['spaces', ['Nuevo espacio', 'Capacidad máxima', 'Por evento', 'Espacio activo']],
             'space_bookings' => ['space_bookings', ['Nuevo evento', 'Nombre del evento', 'Inicio', 'Fin', 'Cerrar evento', 'Cancelar evento']],

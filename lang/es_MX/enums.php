@@ -59,6 +59,16 @@ return [
         'cancelled' => 'Cancelada',
         'no_show' => 'No se presentó',
     ],
+    'booking_source' => [
+        'panel' => 'Panel interno',
+        'public_api' => 'Sitio web',
+        'telegram' => 'Telegram',
+    ],
+    'booking_source_inline' => [
+        'panel' => 'panel interno',
+        'public_api' => 'sitio web',
+        'telegram' => 'Telegram',
+    ],
     'reservation_source' => [
         'direct' => 'Directa / Mostrador',
         'whatsapp' => 'WhatsApp',

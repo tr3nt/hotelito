@@ -78,6 +78,11 @@ Pendiente → Confirmada → Hospedado → Finalizada. También existen Cancelad
 2. Cada reserva con facturación requerida muestra un chip con su estado (ámbar si está **Pendiente**, verde si está **Facturada**).
 3. Al tocar el chip de facturación puedes editar el estado rápidamente.
 
+### Reservas que llegan del sitio web o de Telegram
+1. Cuando alguien reserva una habitación desde el sitio web del hotel o desde Telegram, aparece un aviso arriba a la derecha (por ejemplo «Nueva reservación desde el sitio web: RES-0007 · Ana Ramírez») con el botón **Ver**.
+2. Lo mismo pasa con las solicitudes de evento que llegan del sitio web. Quedan **Pendientes** (los eventos, «Por aprobar») hasta que el hotel las confirme.
+3. Si estás en **Reservas**, **Eventos** o **Inicio**, el calendario y los resúmenes se actualizan solos, sin cerrar lo que tengas abierto ni borrar lo que estés escribiendo. Los avisos llegan cada 15 segundos mientras tienes la pestaña a la vista.
+
 Pantalla para abrir con `navigate_to_section`: `reservations`.
 
 ## rooms
